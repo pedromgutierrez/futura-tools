@@ -78,8 +78,8 @@ class Offer
     #[ORM\Column(type: Types::JSON)]
     private array $channels = [];
 
-    /** Grupos: [{code, name, items: [códigos], msTriggerPct?, msObjectivePct?}]. */
-    #[ORM\Column(type: Types::JSON)]
+    /** Grupos: [{code, name, items: [códigos], msTriggerPct?, msObjectivePct?}]. ("groups" é reservada no MySQL 8.) */
+    #[ORM\Column(name: 'offer_groups', type: Types::JSON)]
     private array $groups = [];
 
     /** Restrição: bloqueia autonomia do papel e exceção nesta oferta. */
