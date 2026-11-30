@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  * vêm do MESMO recálculo; o motor tem que reproduzir cada célula. Regerar: tools/odin-parity/.
  *
  * Se este teste quebrar, o motor deixou de ser a planilha — e isso só pode acontecer por decisão
- * explícita de regra (docs/ZEUS-PRICING-SPEC.md §7), nunca por acidente.
+ * explícita de regra (docs/historico/ESPECIFICACAO-v0.1.md §7), nunca por acidente.
  */
 final class ParidadePlanilhaOdinTest extends TestCase
 {

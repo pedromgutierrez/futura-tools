@@ -4,7 +4,7 @@ Zeus é o sucessor do **Odin** (Sinova/Liven) e do **SIM** (Adama). A planilha d
 
 O modelo é de **prestação de serviço em hub**. Cada empresa atendida (`Company`, por exemplo a Sinova) tem seus produtos, listas de preço, matriz cliente × produto e ofertas, e todas usam o mesmo motor.
 
-Regras e decisões do Rodrigo (04/11/2026): `../docs/ZEUS-PRICING-SPEC.md`.
+Regras e decisões do Rodrigo (04/11/2026): `../docs/ESPECIFICACAO-V2.md`.
 
 ## Rodar com Docker
 

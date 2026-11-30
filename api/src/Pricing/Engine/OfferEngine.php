@@ -23,7 +23,7 @@ namespace App\Pricing\Engine;
  *  8. piso do papel = preço oferta × Π (1 − ajuste adicional do papel), em cascata
  *     RTV → GRV → DN até o papel do usuário (Odin V2); é o limite do preço negociado
  *
- * Decisões de regra do Rodrigo (04/11/2026) — docs/ZEUS-PRICING-SPEC.md §7.
+ * Decisões de regra do Rodrigo (04/11/2026) — docs/historico/ESPECIFICACAO-v0.1.md §7.
  *
  * Entrada/saída são arrays com o MESMO contrato JSON do front (chaves em camelCase),
  * para que o motor rode igual no simulador da tela e nos testes de paridade.

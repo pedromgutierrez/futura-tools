@@ -9,7 +9,7 @@ use App\Pricing\Engine\TimeValue;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Regras decididas pelo Rodrigo em 04/11/2026 (docs/ZEUS-PRICING-SPEC.md §7). Cada teste fixa uma.
+ * Regras decididas pelo Rodrigo em 04/11/2026 (docs/historico/ESPECIFICACAO-v0.1.md §7). Cada teste fixa uma.
  */
 final class DecisoesRodrigoTest extends TestCase
 {

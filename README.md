@@ -6,11 +6,11 @@ Plataforma web de precificação para indústrias e distribuidores de insumos ag
 |---|---|
 | `api/` | Symfony 7 + Doctrine + JWT, mesma stack da XAgro Workflow. Motor de pricing em `api/src/Pricing/Engine` |
 | `frontend/` | Vue 3 + Vuetify |
-| `docs/` | Especificação de regras |
+| `docs/` | `ESPECIFICACAO-V2.md` (vigente) e `historico/` |
 
-> **Estado: v0.1 (protótipo).** Esta versão segue a fórmula de desconto da planilha legada (2008).
-> A especificação v2 está em revisão e consolida as versões da planilha, da especificação SinAgro (2024) e do Odin (2025),
-> com o Odin como modelo de referência. O motor será reescrito depois que a v2 for aprovada.
+> **Estado:** o código é a v0.1 (protótipo, motor no modelo da planilha legada).
+> A **especificação v2** (`docs/ESPECIFICACAO-V2.md`) foi aprovada e consolida a planilha (2008), a especificação SinAgro (2024)
+> e o Odin (2025), com o Odin como referência. O código será migrado conforme a §12 dela.
 
 ## Rodar
 
