@@ -11,9 +11,10 @@ use App\Entity\Offer;
 use App\Entity\PriceList;
 use App\Entity\PriceListItem;
 use App\Entity\User;
-use App\Pricing\Engine\ClientProductMatrix;
 use App\Pricing\Engine\Negotiation as NegotiationRules;
-use App\Pricing\Engine\OfferEngine;
+use App\Pricing\Engine\OfferPricing;
+use App\Pricing\Engine\PriceMatrix;
+use App\Pricing\Engine\TimeValue;
 use App\Pricing\Engine\PricingException;
 use App\Repository\ClientProductMatrixEntryRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -26,11 +27,12 @@ use Doctrine\ORM\EntityManagerInterface;
  * Usado pelo simulador (cada edição na tela), pelo salvamento e pelo reprocessamento diário.
  *
  * Requisição (mesmo formato do JSON da API):
- *   clientId, offerId|null, priceListId?, season, culture, dueDate (Y-m-d), payment, mode?,
- *   areaByCulture? (sobrepõe a área do CRM — propriedades selecionadas),
- *   items?: [{slot, volume?, individualAdjustmentPct?}]             ← linhas da oferta
+ *   clientId, offerId|null, priceListId?, season, culture, channel?, dueDate (Y-m-d; à vista = data
+ *   do pagamento), payment, area? (ha da cultura — sobrepõe a área do CRM, propriedades selecionadas),
+ *   items?: [{code, volume?, negotiatedPrice?}]                      ← linhas da oferta
  *   transactional?: [{productId, volume, negotiatedPrice?}]           ← linhas VT
- *   negotiatedTotal?, approvedCollectiveAdjustmentPct?
+ *   negotiatedTotal?
+ * A exceção aprovada (%) não vem da tela: é da negociação salva (`$exceptionPct`).
  */
 final class NegotiationCalculator
 {
@@ -44,17 +46,22 @@ final class NegotiationCalculator
      * @param array<string, mixed> $req
      * @return array<string, mixed>
      */
-    public function calculate(Company $company, User $user, array $req, ?\DateTimeImmutable $today = null): array
+    public function calculate(Company $company, User $user, array $req, ?\DateTimeImmutable $today = null, float $exceptionPct = 0.0): array
     {
         $today ??= new \DateTimeImmutable('today');
+        $cfg = $company->settings();
         $client = $this->own($company, Client::class, $req['clientId'] ?? null, 'Cliente');
         $offer = !empty($req['offerId']) ? $this->own($company, Offer::class, $req['offerId'], 'Oferta') : null;
         $season = (string) ($req['season'] ?? $offer?->getSeason() ?? '');
         $culture = (string) ($req['culture'] ?? $offer?->getCulture() ?? '');
-        $payment = (string) ($req['payment'] ?? 'A_PRAZO');
+        $payment = (string) ($req['payment'] ?? TimeValue::A_PRAZO);
         $dueDate = (string) ($req['dueDate'] ?? '');
         if (!$season || !$culture || !$dueDate) {
             throw new PricingException('Informe safra, cultura e data de vencimento.');
+        }
+        $channel = ($req['channel'] ?? null) ?: ($client->getChannel() ?? ($cfg->channelCodes()[0] ?? null));
+        if ($channel !== null && !\in_array($channel, $cfg->channelCodes(), true)) {
+            throw new PricingException("Canal de venda {$channel} não existe na configuração da empresa.");
         }
 
         $priceList = !empty($req['priceListId'])
@@ -67,46 +74,55 @@ final class NegotiationCalculator
         if ($priceList->getPaymentModalities() && !\in_array($payment, $priceList->getPaymentModalities(), true)) {
             throw new PricingException('Forma de pagamento não habilitada para esta lista de preços.');
         }
+        if (!$priceList->allowsChannel($channel)) {
+            throw new PricingException('Lista de preços não vale para o canal de venda escolhido.');
+        }
 
         $segment = $client->getSegment();
         if (!$segment) {
             throw new PricingException('Cliente sem segmento: cadastre a área plantada por cultura da safra (ou informe o segmento).');
         }
-        $profile = $user->getPricingProfile();
-        $userProfile = $profile ? $profile->toEngine() : ['name' => 'DN', 'amiGroup' => 'DN', 'maxIndividualAdjustmentSharePct' => 100.0];
 
         $term = $this->em->getRepository(FinancialTerm::class)->findOneBy(
             ['company' => $company, 'season' => $season, 'culture' => $culture, 'currency' => $priceList->getCurrency(), 'valid' => true]);
         if (!$term) {
             throw new PricingException("Sem condição financeira para {$culture} {$season} em {$priceList->getCurrency()}.");
         }
-        if ($term->getMaxDueDate() && $dueDate > $term->getMaxDueDate()->format('Y-m-d') && $payment !== 'A_VISTA') {
+        if ($term->getMaxDueDate() && $dueDate > $term->getMaxDueDate()->format('Y-m-d') && $payment !== TimeValue::A_VISTA) {
             throw new PricingException('Prazo superior ao permitido para a cultura — ajuste o vencimento.');
         }
 
-        $matrix = new ClientProductMatrix(array_map(
+        $matrix = new PriceMatrix(array_map(
             static fn (ClientProductMatrixEntry $e) => $e->toEngine(),
             $this->matrixRepo->vigentes($company, $season, $today),
         ));
         $products = array_map(static fn (PriceListItem $i) => $i->toEngine(), $priceList->getItems()->toArray());
         $productsById = array_column($products, null, 'productId');
 
-        $areas = $req['areaByCulture'] ?? $client->areaByCulture($season);
+        $area = isset($req['area']) && $req['area'] !== '' && $req['area'] !== null
+            ? (float) $req['area']
+            : (float) ($req['areaByCulture'][$culture] ?? $client->areaByCulture($season)[$culture] ?? 0);
+        $role = $user->getCommercialRole();
         $ctx = [
             'segment' => $segment,
-            'user' => $userProfile,
-            'mode' => (string) ($req['mode'] ?? ClientProductMatrix::COLETIVO),
+            'channel' => $channel,
+            'role' => $role,
+            'roleChain' => $cfg->roleChain(),
+            'autonomyMode' => $cfg->autonomyMode(),
             'payment' => $payment,
             'dueDate' => $dueDate,
             'financial' => $term->toEngine(),
-            'areaByCultureGroup' => $areas,
-            'approvedCollectiveAdjustmentPct' => (float) ($req['approvedCollectiveAdjustmentPct'] ?? 0),
-            'capTotalDiscountAtMatrixMax' => $company->isCapTotalDiscountAtMatrixMax(),
+            'area' => $area,
+            'cashBenefitMode' => $cfg->cashBenefitMode(),
+            'cashBenefitSeasonPct' => $cfg->cashBenefitPctForSeason($season),
+            'capTotalDiscountAtMatrixMax' => $cfg->capTotalDiscountAtMatrixMax(),
+            'exceptionPct' => $exceptionPct,
         ];
 
         // ── Linhas da oferta
         $offerResult = null;
         $lines = [];
+        $restrictions = null;
         if ($offer) {
             if (!$offer->isAvailableOn($today)) {
                 throw new PricingException('Oferta fora do período de validade (oferta inválida).');
@@ -114,30 +130,24 @@ final class NegotiationCalculator
             if ($offer->getPaymentModalities() && !\in_array($payment, $offer->getPaymentModalities(), true)) {
                 throw new PricingException('Modalidade de pagamento não configurada nesta oferta.');
             }
-            $offerResult = OfferEngine::price([
+            if ($offer->getChannels() && $channel !== null && !\in_array($channel, $offer->getChannels(), true)) {
+                throw new PricingException('Oferta não configurada para o canal de venda escolhido.');
+            }
+            $restrictions = $offer->restrictions();
+            $offerResult = OfferPricing::price([
                 'offer' => $offer->toEngine(),
                 'products' => $products,
                 'matrix' => $matrix,
                 'context' => $ctx,
                 'items' => $req['items'] ?? [],
             ]);
-            $lines = NegotiationRules::linesFromOffer($offerResult, $products);
-            // Dados de exibição por item (agrupamento por segmento, unidade, locomotiva).
-            $offerItems = array_column($offer->toEngine()['items'], null, 'slot');
-            $locomotives = [];
-            foreach ($offer->getItems() as $oi) {
-                $locomotives[$oi->getSlot()] = $oi->isLocomotive();
+            $negotiatedByCode = [];
+            foreach ($req['items'] ?? [] as $i) {
+                if (isset($i['negotiatedPrice']) && $i['negotiatedPrice'] !== '' && $i['negotiatedPrice'] !== null) {
+                    $negotiatedByCode[(string) $i['code']] = (float) $i['negotiatedPrice'];
+                }
             }
-            foreach ($offerResult['items'] as &$it) {
-                $p = $it['productId'] ? $productsById[$it['productId']] : null;
-                $it['portfolioSegment'] = $p['portfolioSegment'] ?? null;
-                $it['unit'] = $p['unit'] ?? null;
-                $it['packageMultiple'] = $p['packageMultiple'] ?? null;
-                $it['dose'] = $offerItems[$it['slot']]['dose'] ?? null;
-                $it['msObjectivePct'] = $offerItems[$it['slot']]['msObjectivePct'] ?? null;
-                $it['locomotive'] = $locomotives[$it['slot']] ?? false;
-            }
-            unset($it);
+            $lines = NegotiationRules::linesFromOffer($offerResult, $products, $negotiatedByCode);
         }
 
         // ── Linhas de venda transacional (VT)
@@ -152,17 +162,17 @@ final class NegotiationCalculator
                 throw new PricingException("Produto {$pid} sem preço na lista selecionada.");
             }
             $line = NegotiationRules::transactionalLine($productsById[$pid], (float) $t['volume'], $matrix, $ctx);
-            if (isset($t['negotiatedPrice'])) {
+            if (isset($t['negotiatedPrice']) && $t['negotiatedPrice'] !== '' && $t['negotiatedPrice'] !== null) {
                 $line['negotiatedPrice'] = (float) $t['negotiatedPrice'];
             }
             $lines[] = $line;
         }
 
-        if (isset($req['negotiatedTotal']) && $req['negotiatedTotal'] !== null && $lines) {
+        if (isset($req['negotiatedTotal']) && $req['negotiatedTotal'] !== null && $req['negotiatedTotal'] !== '' && $lines) {
             $lines = NegotiationRules::redistributeNegotiatedTotal($lines, (float) $req['negotiatedTotal']);
         }
 
-        $interestFactor = $offerResult['interestFactor'] ?? (1 + \App\Pricing\Engine\TimeValue::interestFraction($ctx['financial'], $dueDate, $payment));
+        $interestFactor = 1 + TimeValue::fractionUntil($ctx['financial'], $dueDate);
         foreach ($lines as &$l) {
             $l['margin'] = NegotiationRules::lineMargin($l, $interestFactor);
             $l['minDeliveryDays'] = NegotiationRules::MIN_DELIVERY_DAYS[$l['portfolioSegment'] ?? ''] ?? 1;
@@ -172,13 +182,17 @@ final class NegotiationCalculator
         return [
             'context' => [
                 'client' => ['id' => $client->getId(), 'name' => $client->getName(), 'segment' => $segment, 'segmentSource' => $client->getSegmentSource()],
-                'offer' => $offer ? ['id' => $offer->getId(), 'name' => $offer->getName(), 'validTo' => $offer->getValidTo()?->format('Y-m-d')] : null,
+                'offer' => $offer ? ['id' => $offer->getId(), 'name' => $offer->getName(), 'validTo' => $offer->getValidTo()?->format('Y-m-d'), 'restrictions' => $restrictions] : null,
                 'priceList' => ['id' => $priceList->getId(), 'name' => $priceList->getName(), 'currency' => $priceList->getCurrency()],
-                'season' => $season, 'culture' => $culture, 'payment' => $payment, 'dueDate' => $dueDate,
-                'mode' => $ctx['mode'], 'areaByCulture' => $areas, 'user' => $userProfile,
+                'season' => $season, 'culture' => $culture, 'channel' => $channel, 'payment' => $payment, 'dueDate' => $dueDate,
+                'area' => $area,
+                'role' => ['code' => $role, 'name' => $cfg->roleName($role)],
+                'autonomyMode' => $cfg->autonomyMode(),
+                'exceptionPct' => $exceptionPct,
+                'capTotalDiscountAtMatrixMax' => $cfg->capTotalDiscountAtMatrixMax(),
             ],
             'interestFactor' => $interestFactor,
-            'timeComponent' => \App\Pricing\Engine\TimeValue::label($interestFactor - 1), // juros | antecipação
+            'timeComponent' => TimeValue::label($interestFactor - 1), // juros | antecipação
             'offer' => $offerResult,
             'lines' => $lines,
             'totals' => NegotiationRules::totals($lines, $interestFactor),
@@ -190,7 +204,7 @@ final class NegotiationCalculator
     /** Recalcula uma negociação salva com as condições vigentes (mantém o total negociado). */
     public function recalculate(Negotiation $n, ?\DateTimeImmutable $today = null): array
     {
-        return $this->calculate($n->getCompany(), $n->getCreatedBy(), $this->requestOf($n), $today);
+        return $this->calculate($n->getCompany(), $n->getCreatedBy(), $this->requestOf($n), $today, $n->getApprovedExceptionPct());
     }
 
     /** @return array<string, mixed> */
@@ -204,26 +218,32 @@ final class NegotiationCalculator
             'priceListId' => $n->getPriceList()->getId(),
             'season' => $n->getSeason(),
             'culture' => $n->getCulture(),
+            'channel' => $n->getChannel(),
+            'area' => $n->getArea(),
             'dueDate' => $n->getDueDate()->format('Y-m-d'),
             'payment' => $n->getPayment(),
-            'mode' => $n->getMode(),
-            'items' => $items,
-            'transactional' => $vt,
+            'items' => array_map(static fn ($i) => array_diff_key($i, ['kind' => 1]), $items),
+            'transactional' => array_map(static fn ($i) => array_diff_key($i, ['kind' => 1]), $vt),
             'negotiatedTotal' => $n->getNegotiatedTotal(),
-            'approvedCollectiveAdjustmentPct' => $n->getApprovedCollectiveAdjustmentPct(),
         ];
     }
 
     /**
-     * Esconde preço de lista/cliente, custo e margem de quem não é Pricing/Admin (regra do Odin).
+     * Esconde do comercial o que não é dele (regra do Odin): preço cliente, custo e margem. A lista
+ * fica visível — é de onde o preço negociado parte (spec v2 §6).
+     * Se a oferta tem a restrição "sem preços visíveis", esconde também os preços unitários — o
+     * consultor vê só os totais.
      *
      * @param array<string, mixed> $result
      * @return array<string, mixed>
      */
     public static function redact(array $result): array
     {
-        $hidden = ['listPrice', 'clientPrice', 'managementCost', 'margin'];
-        // o piso do próprio papel (floorPrice) continua visível: é o limite do consultor.
+        $hidePrices = !empty($result['context']['offer']['restrictions']['hidePrices']);
+        $hidden = ['clientPrice', 'managementCost', 'margin'];
+        if ($hidePrices) {
+            $hidden = array_merge($hidden, ['listPrice', 'offerPrice', 'floorPrice', 'negotiatedPrice']);
+        }
         foreach ($result['lines'] as &$l) {
             foreach ($hidden as $k) {
                 unset($l[$k]);
@@ -231,16 +251,22 @@ final class NegotiationCalculator
         }
         unset($l);
         if ($result['offer']) {
+            $itemHidden = ['clientPrice', 'capPrice'];
+            if ($hidePrices) {
+                $itemHidden = array_merge($itemHidden, ['listPriceAtDue', 'offerPrice', 'floorPrice']);
+            }
             foreach ($result['offer']['items'] as &$i) {
-                foreach (['listPriceAtDue', 'minPrice', 'clientPrice', 'initialCollectivePrice', 'calculatedUnitPrice', 'amiPct'] as $k) {
+                foreach ($itemHidden as $k) {
                     unset($i[$k]);
                 }
             }
             unset($i);
+            unset($result['offer']['totals']['client'], $result['offer']['totals']['savingsVsClient']);
         }
-        foreach (['list', 'client', 'marginValue', 'marginPct'] as $k) {
+        foreach (['client', 'marginValue', 'marginPct'] as $k) {
             unset($result['totals'][$k]);
         }
+        $result['pricesHidden'] = $hidePrices;
         return $result;
     }
 

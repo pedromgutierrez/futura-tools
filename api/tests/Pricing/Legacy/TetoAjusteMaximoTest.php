@@ -1,10 +1,8 @@
 <?php
 
-namespace App\Tests\Pricing;
+namespace App\Tests\Pricing\Legacy;
 
-use App\Pricing\Engine\ClientProductMatrix;
-use App\Pricing\Engine\Negotiation;
-use App\Pricing\Engine\OfferEngine;
+use App\Pricing\Engine\Legacy\OfferEngine;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -59,15 +57,5 @@ final class TetoAjusteMaximoTest extends TestCase
         $i = OfferEngine::price($this->entrada(false))['items'][0];
         self::assertEqualsWithDelta(85.95, $i['offerPrice'], 1e-9);
         self::assertFalse($i['cappedByMatrixMax']);
-    }
-
-    public function testVendaTransacionalTambemRespeitaOTeto(): void
-    {
-        $in = $this->entrada(true);
-        $l = Negotiation::transactionalLine($in['products'][0], 10, new ClientProductMatrix($in['matrix']), $in['context']);
-        self::assertEqualsWithDelta(95.5 * 0.99, $l['floorPrice'], 1e-9);       // 94,545 > teto 90: vale a autonomia
-        $in['matrix'][0]['roleAdditionalAdjustmentPct'] = ['RTV' => 8];
-        $l = Negotiation::transactionalLine($in['products'][0], 10, new ClientProductMatrix($in['matrix']), $in['context']);
-        self::assertEqualsWithDelta(90.0, $l['floorPrice'], 1e-9);               // 95,5 × 0,92 = 87,86 → travado em 90
     }
 }

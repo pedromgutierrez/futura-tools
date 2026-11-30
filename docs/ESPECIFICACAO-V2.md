@@ -1,6 +1,6 @@
 # Zeus: especificação do módulo de Pricing (v2)
 
-> **Status:** aprovada por Pedro em 30/11/2026. Os pontos marcados **[confirmar]** dependem do Rodrigo e estão na §13.
+> **Status:** aprovada por Pedro em 30/11/2026; implementada no código em 30/11/2026 (ver §12). Os pontos marcados **[confirmar]** dependem do Rodrigo e estão na §13.
 > Substitui a v0.1 (`historico/ESPECIFICACAO-v0.1.md`), que seguia a planilha legada e misturava conceitos das três versões.
 
 ## 0. Bases e ordem de prioridade
@@ -180,13 +180,27 @@ Margem = preço negociado **trazido à data-base** − custo gerencial na data-b
 
 ## 12. Mudanças no código (a partir da v0.1)
 
-1. **Configuração por empresa:** taxonomia, hierarquia com cadeia de alçada, canais, modo de autonomia, benefício à vista.
-2. **Matriz:** ajuste de partida/máximo por célula (+ autonomia por papel, + benefício à vista); remover campos exclusivos da planilha.
-3. **Oferta:** itens + grupos + combos; restrições da oferta; telas.
-4. **Motor:** nova fórmula (§5.3), preço negociado a partir da lista, pisos e autonomia (§7).
-5. **Legado:** o motor da planilha fica em `Engine/Legacy`, só para o importador e para os testes de paridade.
-6. **Testes:** cenários da fórmula nova a partir de um exemplo real do Odin.
-7. **Infraestrutura:** migrations, testes de API, dados de demonstração com a taxonomia do Odin.
+| # | Item | Situação (30/11/2026) |
+|---|---|---|
+| 1 | Configuração por empresa (taxonomia, hierarquia, canais, modos) | ✅ `Pricing/Config/CompanySettings`, tela Configuração |
+| 2 | Matriz no modelo Odin (partida, máximo, autonomia por papel, à vista, canal opcional) | ✅ entidade, API e tela |
+| 3 | Oferta: itens + grupos + combos + restrições | ✅ entidades, validação para ativar, tela |
+| 4 | Motor: fórmula §5.3, negociado a partir da lista, autonomia unificada, exceção pela hierarquia | ✅ `Engine/OfferPricing`, `PriceMatrix`, `Autonomy`, `Negotiation` |
+| 5 | Legado em `Engine/Legacy` (paridade com a planilha) | ✅ testes de paridade continuam passando |
+| 6 | Testes da fórmula | ✅ cenários construídos (sem exemplo real); trocar por um exemplo real do Odin quando houver |
+| 7 | Infraestrutura | ⏳ demo v2 pronta; faltam migrations (hoje `schema:update`), testes de API e o importador do legado |
+
+### 12.1 Decisões de implementação (não estavam escritas acima)
+
+- **Volume padrão** de cada item = volume sugerido (MS% objetivo). Volume fora de [MS% oferta, MS% máximo] não é corrigido: vira pendência de envio.
+- **Desconto máximo do item = 0** significa "sem teto próprio" (vale a soma dos combos).
+- **Gatilho e objetivo de um grupo**, se não informados, são a média dos itens do grupo ponderada pela área tratada.
+- **Benefício à vista é somado** à antecipação: lista × (1 + tempo − benefício). À vista, o "vencimento" é a data do pagamento.
+- **Baixar o total negociado** divide a redução na proporção da folga de cada item até o seu piso (subir continua proporcional, como no Odin). Motivo: com o negociado começando na lista e pisos diferentes por item, o corte proporcional puro jogava itens com pouco desconto abaixo do próprio piso mesmo com o total válido.
+- **Preço negociado por item** pode ser editado (além do total).
+- **Exceção**: pedida pelo consultor; decide quem está acima dele na hierarquia, até o teto de exceção do próprio papel (`exceptionCapPct`). Acima do teto, fica para o nível de cima. O teto da matriz continua valendo.
+- **Visibilidade**: o comercial vê a lista (é de onde o negociado parte), não vê preço cliente, custo nem margem. Oferta "sem preços visíveis" esconde também os unitários.
+- **Usuário sem papel comercial** não tem autonomia (piso = preço oferta).
 
 ## 13. Pendências com o Rodrigo
 

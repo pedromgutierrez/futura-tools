@@ -7,11 +7,12 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Pedido de AJUSTE COLETIVO a uma alçada (GRV/DN).
+ * Pedido de EXCEÇÃO à alçada (spec v2 §7 — o antigo "ajuste coletivo"; nome da tabela mantido).
  *
  * Substitui a "senha diária" da planilha (VBA calculaSenha: dia × valor fixo + código + símbolo),
- * que liberava o % de ajuste coletivo sem deixar rastro. Aqui o consultor pede um %, o aprovador
- * decide (aprova ≤ teto da matriz, ou reprova com motivo) e tudo fica registrado.
+ * que liberava o % sem deixar rastro. Aqui o consultor pede um %, com justificativa; quem está
+ * acima dele na hierarquia decide até o próprio teto de exceção (ou reprova com motivo) e tudo
+ * fica registrado.
  */
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]

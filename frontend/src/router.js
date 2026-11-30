@@ -7,7 +7,8 @@ import Historico from './views/Historico.vue'
 import Ofertas from './views/Ofertas.vue'
 import OfertaDetalhe from './views/OfertaDetalhe.vue'
 import Matriz from './views/Matriz.vue'
-import Ajustes from './views/Ajustes.vue'
+import Excecoes from './views/Excecoes.vue'
+import Configuracao from './views/Configuracao.vue'
 
 const routes = [
   { path: '/', redirect: '/inicio' },
@@ -18,17 +19,25 @@ const routes = [
   { path: '/ofertas', name: 'ofertas', component: Ofertas },
   { path: '/ofertas/:id', name: 'oferta', component: OfertaDetalhe },
   { path: '/matriz', name: 'matriz', component: Matriz, meta: { pricing: true } },
-  { path: '/ajustes', name: 'ajustes', component: Ajustes, meta: { aprovador: true } },
+  { path: '/excecoes', name: 'excecoes', component: Excecoes, meta: { aprovador: true } },
+  { path: '/configuracao', name: 'configuracao', component: Configuracao, meta: { pricing: true } },
 ]
 
 const router = createRouter({ history: createWebHashHistory(), routes })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuth()
   if (!to.meta.public && !auth.isAuthenticated) return { name: 'login' }
   if (to.name === 'login' && auth.isAuthenticated) return { name: 'inicio' }
+  if (auth.isAuthenticated) {
+    try {
+      await auth.loadMe()
+    } catch {
+      /* 401 já manda para o login (api.js) */
+    }
+  }
   if (to.meta.pricing && !auth.isPricing) return { name: 'inicio' }
-  if (to.meta.aprovador && !auth.isAprovador) return { name: 'inicio' }
+  if (to.meta.aprovador && !auth.decidesExceptions) return { name: 'inicio' }
 })
 
 export default router

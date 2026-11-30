@@ -27,7 +27,7 @@ class Negotiation
     // chegam com o módulo de pedidos.
     public const STATUS_EM_NEGOCIACAO = 'EM_NEGOCIACAO';
     public const STATUS_OFERTA_INVALIDA = 'OFERTA_INVALIDA';
-    public const STATUS_AGUARDANDO_AJUSTE = 'AGUARDANDO_AJUSTE';   // ajuste coletivo pedido à alçada
+    public const STATUS_AGUARDANDO_AJUSTE = 'AGUARDANDO_AJUSTE';   // exceção pedida à alçada
     public const STATUS_EM_APROVACAO = 'EM_APROVACAO';
     public const STATUS_ENVIADA = 'ENVIADA';
     public const STATUS_PERDIDA = 'PERDIDA';
@@ -70,13 +70,18 @@ class Negotiation
     #[ORM\Column(type: Types::DATE_IMMUTABLE)]
     private ?\DateTimeImmutable $dueDate = null;
 
-    #[ORM\Column(length: 16)]
-    private string $mode = 'COLETIVO';
+    /** Área da cultura negociada (ha); nula = área do CRM. */
+    #[ORM\Column(type: 'float', nullable: true)]
+    private ?float $area = null;
+
+    /** Canal de venda (CompanySettings::channelCodes()); escolhe lista/célula da matriz por canal. */
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $channel = null;
 
     #[ORM\Column(length: 24)]
     private string $status = self::STATUS_EM_NEGOCIACAO;
 
-    /** Entradas por item: [{slot?, productId?, kind, volume, individualAdjustmentPct?, negotiatedPrice?}]. */
+    /** Entradas por linha: [{code?, productId?, kind, volume, negotiatedPrice?}]. */
     #[ORM\Column(type: Types::JSON)]
     private array $inputs = [];
 
@@ -84,8 +89,9 @@ class Negotiation
     #[ORM\Column(type: 'float', nullable: true)]
     private ?float $negotiatedTotal = null;
 
+    /** Exceção aprovada pela alçada (%), aplicada abaixo do piso do consultor. */
     #[ORM\Column(type: 'float')]
-    private float $approvedCollectiveAdjustmentPct = 0.0;
+    private float $approvedExceptionPct = 0.0;
 
     /** Último resultado do motor: {lines, totals, issues, interestFactor, calculatedAt}. */
     #[ORM\Column(type: Types::JSON)]
@@ -121,16 +127,18 @@ class Negotiation
     public function setPayment(string $v): static { $this->payment = $v; return $this; }
     public function getDueDate(): ?\DateTimeImmutable { return $this->dueDate; }
     public function setDueDate(\DateTimeImmutable $v): static { $this->dueDate = $v; return $this; }
-    public function getMode(): string { return $this->mode; }
-    public function setMode(string $v): static { $this->mode = $v; return $this; }
+    public function getArea(): ?float { return $this->area; }
+    public function setArea(?float $v): static { $this->area = $v; return $this; }
+    public function getChannel(): ?string { return $this->channel; }
+    public function setChannel(?string $v): static { $this->channel = $v; return $this; }
     public function getStatus(): string { return $this->status; }
     public function setStatus(string $v): static { $this->status = $v; return $this; }
     public function getInputs(): array { return $this->inputs; }
     public function setInputs(array $v): static { $this->inputs = array_values($v); return $this; }
     public function getNegotiatedTotal(): ?float { return $this->negotiatedTotal; }
     public function setNegotiatedTotal(?float $v): static { $this->negotiatedTotal = $v; return $this; }
-    public function getApprovedCollectiveAdjustmentPct(): float { return $this->approvedCollectiveAdjustmentPct; }
-    public function setApprovedCollectiveAdjustmentPct(float $v): static { $this->approvedCollectiveAdjustmentPct = $v; return $this; }
+    public function getApprovedExceptionPct(): float { return $this->approvedExceptionPct; }
+    public function setApprovedExceptionPct(float $v): static { $this->approvedExceptionPct = $v; return $this; }
     public function getResult(): array { return $this->result; }
     public function setResult(array $v): static { $this->result = $v; return $this; }
     public function getLostReason(): ?string { return $this->lostReason; }

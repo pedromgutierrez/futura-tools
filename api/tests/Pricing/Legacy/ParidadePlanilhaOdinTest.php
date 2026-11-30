@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Tests\Pricing;
+namespace App\Tests\Pricing\Legacy;
 
-use App\Pricing\Engine\OfferEngine;
+use App\Pricing\Engine\Legacy\OfferEngine;
 use PHPUnit\Framework\TestCase;
 
 /**

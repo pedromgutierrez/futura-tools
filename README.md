@@ -8,13 +8,14 @@ Plataforma web de precificação para indústrias e distribuidores de insumos ag
 | `frontend/` | Vue 3 + Vuetify |
 | `docs/` | `ESPECIFICACAO-V2.md` (vigente) e `historico/` |
 
-> **Estado:** o código é a v0.1 (protótipo, motor no modelo da planilha legada).
+> **Estado:** o código segue a **especificação v2** (motor Odin: itens + grupos + combos, negociado a partir da lista, autonomia por papel, exceção pela hierarquia). O motor da planilha legada ficou em `api/src/Pricing/Engine/Legacy`, só para paridade.
 > A **especificação v2** (`docs/ESPECIFICACAO-V2.md`) foi aprovada e consolida a planilha (2008), a especificação SinAgro (2024)
-> e o Odin (2025), com o Odin como referência. O código será migrado conforme a §12 dela.
+> e o Odin (2025), com o Odin como referência; a §12 dela traz o que já foi implementado.
 
 ## Rodar
 
 ```bash
 cd api && docker compose up -d --build      # API em :8091, cria a empresa demo
-cd frontend && npm install && npm run dev   # telas em :5185 (login pricing@zeus.demo / zeus)
+# vindo da v0.1? o schema mudou: recrie o banco de dev com  docker compose down -v
+cd frontend && npm install && npm run dev   # telas em :5185 (logins pricing@ · consultor@ · gerente@ · diretor@zeus.demo, senha zeus)
 ```

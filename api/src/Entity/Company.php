@@ -3,6 +3,8 @@
 namespace App\Entity;
 
 use App\Entity\Trait\ValidTimestamps;
+use App\Pricing\Config\CompanySettings;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
@@ -38,11 +40,11 @@ class Company
     private string $defaultCurrency = 'BRL';
 
     /**
-     * O "ajuste máximo" da matriz é TETO do desconto total sobre a lista (cliente + oferta +
-     * autonomia) — hipótese 2 da especificação v2. Desligar reproduz a planilha legada.
+     * Configuração de precificação da empresa (taxonomia, hierarquia, canais, modos) — ver
+     * App\Pricing\Config\CompanySettings. Nulo = padrão sugerido (Odin).
      */
-    #[ORM\Column]
-    private bool $capTotalDiscountAtMatrixMax = true;
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $pricingSettings = null;
 
     public function getId(): ?int { return $this->id; }
     public function getName(): ?string { return $this->name; }
@@ -53,8 +55,8 @@ class Company
     public function setDocument(?string $v): static { $this->document = $v; return $this; }
     public function getDefaultCurrency(): string { return $this->defaultCurrency; }
     public function setDefaultCurrency(string $v): static { $this->defaultCurrency = $v; return $this; }
-    public function isCapTotalDiscountAtMatrixMax(): bool { return $this->capTotalDiscountAtMatrixMax; }
-    public function setCapTotalDiscountAtMatrixMax(bool $v): static { $this->capTotalDiscountAtMatrixMax = $v; return $this; }
+    public function settings(): CompanySettings { return CompanySettings::fromArray($this->pricingSettings); }
+    public function setSettings(CompanySettings $v): static { $this->pricingSettings = $v->toArray(); return $this; }
 
     public function __toString(): string { return (string) $this->name; }
 }

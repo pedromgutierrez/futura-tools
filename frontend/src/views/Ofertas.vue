@@ -16,7 +16,7 @@ async function carregar() {
 }
 async function nova() {
   try {
-    const { data: o } = await api.post('/api/offers', { name: 'Nova oferta', status: 'RASCUNHO', phases: [], items: [] })
+    const { data: o } = await api.post('/api/offers', { name: 'Nova oferta', groups: [], items: [] })
     router.push({ name: 'oferta', params: { id: o.id } })
   } catch (e) {
     snack.value = { show: true, text: erroDe(e), color: 'error' }

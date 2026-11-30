@@ -51,6 +51,18 @@ final class TimeValue
         return $months * ((float) $rate / 100);
     }
 
+    /**
+     * Motor v2: fração de tempo entre o início de cobrança e a data (vencimento ou, à vista, a data
+     * do pagamento). Positiva = juros; negativa = antecipação. Não depende da modalidade — o
+     * benefício à vista é um componente à parte (§8 da spec v2), somado depois.
+     *
+     * @param array<string, mixed> $financial
+     */
+    public static function fractionUntil(array $financial, string $date): float
+    {
+        return self::interestFraction($financial, $date, self::A_PRAZO);
+    }
+
     /** Rótulo do componente de tempo para a tela. */
     public static function label(float $fraction): string
     {

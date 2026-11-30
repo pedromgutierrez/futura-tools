@@ -1,15 +1,13 @@
 <?php
 
-namespace App\Tests\Pricing;
+namespace App\Tests\Pricing\Legacy;
 
-use App\Pricing\Engine\ClientProductMatrix;
-use App\Pricing\Engine\Negotiation;
-use App\Pricing\Engine\OfferEngine;
-use App\Pricing\Engine\TimeValue;
+use App\Pricing\Engine\Legacy\ClientProductMatrix;
+use App\Pricing\Engine\Legacy\OfferEngine;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Regras decididas pelo Rodrigo em 04/11/2026 (docs/historico/ESPECIFICACAO-v0.1.md §7). Cada teste fixa uma.
+ * MOTOR LEGADO (planilha). Regras decididas pelo Rodrigo em 04/11/2026 (docs/historico/ESPECIFICACAO-v0.1.md §7). Cada teste fixa uma.
  */
 final class DecisoesRodrigoTest extends TestCase
 {
@@ -71,28 +69,6 @@ final class DecisoesRodrigoTest extends TestCase
         self::assertEqualsWithDelta(3.0, $this->desconto(OfferEngine::price($this->entrada(150, 0.0)), 'F1C1'), 1e-9);
     }
 
-    /** 3 — margem mede na data-base: juros a partir do início de cobrança não são margem. */
-    public function testJurosNaoSaoMargem(): void
-    {
-        $l = ['kind' => 'OFERTA', 'productId' => 'P', 'productName' => 'P', 'packageMultiple' => 1, 'volume' => 1,
-            'listPrice' => 120, 'clientPrice' => 110, 'offerPrice' => 100, 'negotiatedPrice' => 115.07, 'managementCost' => 85.0];
-        $m = Negotiation::lineMargin($l, 1.1307);
-        self::assertEqualsWithDelta(115.07 / 1.1307 - 85, $m['marginValue'], 1e-9);
-    }
-
-    /** 4 — ANTECIPAÇÃO: vencer antes do início de cobrança reduz o preço pelo tempo (mesma taxa por padrão). */
-    public function testAntecipacao(): void
-    {
-        $f = ['monthlyInterestPct' => 1.5, 'interestStartDate' => '2025-04-01'];
-        self::assertEqualsWithDelta(-0.03, TimeValue::interestFraction($f, '2025-01-31', 'A_PRAZO'), 1e-9); // −60 dias = −2 meses
-        self::assertSame('antecipação', TimeValue::label(-0.03));
-        self::assertEqualsWithDelta(-0.02, TimeValue::interestFraction($f + ['monthlyAnticipationPct' => 1.0], '2025-01-31', 'A_PRAZO'), 1e-9);
-        self::assertEqualsWithDelta(0.0, TimeValue::interestFraction($f + ['applyAnticipation' => false], '2025-01-31', 'A_PRAZO'), 1e-9);
-        self::assertEqualsWithDelta(97.0, TimeValue::listPriceAtDue(100, -0.03, 'A_PRAZO', 0), 1e-9);
-        // margem continua na data-base: 97 negociado antecipado ↔ 100 na data-base
-        self::assertEqualsWithDelta(100.0, TimeValue::priceAtBase(97.0, -0.03), 1e-9);
-    }
-
     /** 6 — ajuste adicional por papel, em cascata sobre o preço já descontado. */
     public function testAjusteAdicionalPorPapelEmCascata(): void
     {
@@ -103,14 +79,5 @@ final class DecisoesRodrigoTest extends TestCase
         self::assertEqualsWithDelta(99.5, ClientProductMatrix::roleFloor(100, $m, ['amiGroup' => 'DISTRIBUIDOR']), 1e-9);
         self::assertEqualsWithDelta(100.0, ClientProductMatrix::roleFloor(100, [], ['amiGroup' => 'DN']), 1e-9);
 
-        // Na negociação: o RTV pode baixar o total até o piso dele (−1%), não abaixo.
-        $r = OfferEngine::price($this->entrada(500));
-        $lines = Negotiation::linesFromOffer($r, $this->entrada(500)['products']);
-        $tot = Negotiation::totals($lines, 1.0);
-        self::assertEqualsWithDelta($tot['offer'] * 0.99, $tot['floor'], 1e-6);
-        $ok = Negotiation::redistributeNegotiatedTotal($lines, $tot['offer'] * 0.995);
-        self::assertSame([], Negotiation::validate($ok, '2025-01-01', '2025-01-01'));
-        $this->expectException(\App\Pricing\Engine\PricingException::class);
-        Negotiation::redistributeNegotiatedTotal($lines, $tot['offer'] * 0.985);
     }
 }

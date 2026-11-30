@@ -13,7 +13,7 @@ onMounted(async () => {
   const [n, o] = await Promise.all([api.get('/api/negotiations'), api.get('/api/offers')])
   negs.value = n.data
   ofertas.value = o.data.filter((x) => x.status === 'ATIVA')
-  if (auth.isAprovador) ajustes.value = (await api.get('/api/ajustes')).data
+  if (auth.decidesExceptions) ajustes.value = (await api.get('/api/excecoes')).data
 })
 </script>
 
@@ -43,9 +43,9 @@ onMounted(async () => {
           <div class="text-caption text-medium-emphasis">{{ ofertas.map((o) => o.name).join(' · ') || '—' }}</div>
         </v-card>
       </v-col>
-      <v-col v-if="auth.isAprovador" cols="12" md="4">
-        <v-card class="pa-5" :to="{ name: 'ajustes' }">
-          <div class="text-overline">Ajustes coletivos pendentes</div>
+      <v-col v-if="auth.decidesExceptions" cols="12" md="4">
+        <v-card class="pa-5" :to="{ name: 'excecoes' }">
+          <div class="text-overline">Exceções para decidir</div>
           <div class="text-h4 font-weight-bold">{{ ajustes.length }}</div>
           <div class="text-caption text-medium-emphasis">pedidos à sua alçada</div>
         </v-card>

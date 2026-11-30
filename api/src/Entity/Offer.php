@@ -12,9 +12,13 @@ use Doctrine\ORM\Mapping as ORM;
  * OFERTA ESTRUTURADA / manejo (Odin: "Configuração da oferta (CRD)"; planilha: aba "SetUp Oferta").
  *
  * Um pacote (bundle) de produtos por cultura e safra em que o desconto de cada item depende do
- * market share que o cliente dá a ele e aos itens catalisadores (venda casada). Organizada em até
- * 20 FASES do manejo (Fertilizantes, Sementes, TS, Vegetativo, Reprodutivo…), cada uma com 5
- * posições catalisadoras (C1..C5) e posições extras (P) — ver OfferItem.
+ * market share que o cliente dá a ele e aos seus CATALISADORES (venda casada) — spec v2 §5:
+ *  - ITENS: lista de produtos com dose, adoção, uso e MS% (oferta, gatilho, objetivo, máximo);
+ *  - GRUPOS (opcionais): conjuntos nomeados de itens ("Fungicidas"), com share agregado;
+ *  - COMBOS: em cada item, pares catalisador (item ou grupo) → desconto do combo (%).
+ *
+ * Restrições (spec B): sem autonomia adicional, sem preços visíveis ao comercial e limites de
+ * autonomia por papel próprios da oferta (vale o menor entre oferta e matriz).
  *
  * Ciclo de vida (salvamento automático do Odin): RASCUNHO (editável) → ATIVA → INATIVA.
  * Ativa não se edita: copia-se para um novo rascunho (auditoria).
@@ -70,16 +74,32 @@ class Offer
     #[ORM\Column(type: Types::JSON)]
     private array $paymentModalities = [];
 
-    /** Fases: [{phase, name, cultureGroup}]. */
+    /** Canais de venda em que a oferta vale (vazio = todos). */
     #[ORM\Column(type: Types::JSON)]
-    private array $phases = [];
+    private array $channels = [];
+
+    /** Grupos: [{code, name, items: [códigos], msTriggerPct?, msObjectivePct?}]. */
+    #[ORM\Column(type: Types::JSON)]
+    private array $groups = [];
+
+    /** Restrição: bloqueia autonomia do papel e exceção nesta oferta. */
+    #[ORM\Column]
+    private bool $noExtraAutonomy = false;
+
+    /** Restrição: o comercial vê só o total, não os preços unitários. */
+    #[ORM\Column]
+    private bool $hidePrices = false;
+
+    /** Restrição: limite de autonomia por papel desta oferta {códigoDoPapel: %}. */
+    #[ORM\Column(type: Types::JSON)]
+    private array $roleAutonomyCapPct = [];
 
     #[ORM\ManyToOne]
     private ?PriceList $priceList = null;
 
     /** @var Collection<int, OfferItem> */
     #[ORM\OneToMany(targetEntity: OfferItem::class, mappedBy: 'offer', cascade: ['persist'], orphanRemoval: true)]
-    #[ORM\OrderBy(['phase' => 'ASC', 'sortOrder' => 'ASC'])]
+    #[ORM\OrderBy(['sortOrder' => 'ASC'])]
     private Collection $items;
 
     public function __construct() { $this->items = new ArrayCollection(); }
@@ -101,7 +121,8 @@ class Offer
             'name' => $this->name,
             'safra' => $this->season,
             'culture' => $this->culture,
-            'phases' => $this->phases,
+            'groups' => $this->groups,
+            'restrictions' => $this->restrictions(),
             'items' => array_map(static fn (OfferItem $i) => $i->toEngine(), $this->items->toArray()),
         ];
     }
@@ -129,8 +150,36 @@ class Offer
     public function setRegionals(array $v): static { $this->regionals = array_values($v); return $this; }
     public function getPaymentModalities(): array { return $this->paymentModalities; }
     public function setPaymentModalities(array $v): static { $this->paymentModalities = array_values($v); return $this; }
-    public function getPhases(): array { return $this->phases; }
-    public function setPhases(array $v): static { $this->phases = array_values($v); return $this; }
+    public function getChannels(): array { return $this->channels; }
+    public function setChannels(array $v): static { $this->channels = array_values($v); return $this; }
+    public function getGroups(): array { return $this->groups; }
+    public function setGroups(array $v): static
+    {
+        $this->groups = array_values(array_map(static fn ($g) => [
+            'code' => (string) $g['code'],
+            'name' => (string) ($g['name'] ?? $g['code']),
+            'items' => array_values(array_map('strval', (array) ($g['items'] ?? []))),
+            'msTriggerPct' => isset($g['msTriggerPct']) && $g['msTriggerPct'] !== '' ? (float) $g['msTriggerPct'] : null,
+            'msObjectivePct' => isset($g['msObjectivePct']) && $g['msObjectivePct'] !== '' ? (float) $g['msObjectivePct'] : null,
+        ], $v));
+        return $this;
+    }
+    public function isNoExtraAutonomy(): bool { return $this->noExtraAutonomy; }
+    public function setNoExtraAutonomy(bool $v): static { $this->noExtraAutonomy = $v; return $this; }
+    public function isHidePrices(): bool { return $this->hidePrices; }
+    public function setHidePrices(bool $v): static { $this->hidePrices = $v; return $this; }
+    public function getRoleAutonomyCapPct(): array { return $this->roleAutonomyCapPct; }
+    public function setRoleAutonomyCapPct(array $v): static
+    {
+        $this->roleAutonomyCapPct = array_map('floatval', array_filter($v, static fn ($x) => $x !== null && $x !== ''));
+        return $this;
+    }
+
+    /** @return array{noExtraAutonomy: bool, hidePrices: bool, roleAutonomyCapPct: array<string, float>} */
+    public function restrictions(): array
+    {
+        return ['noExtraAutonomy' => $this->noExtraAutonomy, 'hidePrices' => $this->hidePrices, 'roleAutonomyCapPct' => $this->roleAutonomyCapPct];
+    }
     public function getPriceList(): ?PriceList { return $this->priceList; }
     public function setPriceList(?PriceList $v): static { $this->priceList = $v; return $this; }
 

@@ -5,10 +5,14 @@ namespace App\Pricing\Engine;
 /**
  * Camada de NEGOCIAÇÃO (Odin — "Negociação de oferta", "Venda transacional", "Margem e custo").
  *
- * Uma linha é OFERTA (volume limitado, preço travado no preço oferta) ou VT — venda transacional:
- * sem limite de volume, preço ≥ preço cliente, e preço oferta = preço cliente.
+ * Uma linha é OFERTA (volume entre o MS% oferta e o MS% máximo) ou VT — venda transacional: sem
+ * limite de volume, e preço oferta = preço cliente.
  *
- * @phpstan-type Line array{kind: string, slot?: string|null, productId: string, productName: string,
+ * Spec v2 §6: o PREÇO NEGOCIADO COMEÇA NA LISTA (no vencimento). O consultor desce até o PISO dele:
+ * preço oferta (VT: preço cliente) menos a autonomia do papel e a exceção aprovada (§7). O ajuste
+ * total do rodapé é medido contra a lista.
+ *
+ * @phpstan-type Line array{kind: string, code?: string|null, productId: string, productName: string,
  *   portfolioSegment?: string|null, packageMultiple: float, volume: float, volumeMin?: float|null, volumeMax?: float|null,
  *   listPrice: float, clientPrice: float, offerPrice: float, negotiatedPrice: float, managementCost?: float|null}
  */
@@ -27,16 +31,18 @@ final class Negotiation
 
     /**
      * Linhas negociáveis a partir do resultado da oferta (só itens com produto e volume).
+     * `negotiatedByCode` = preço negociado informado pelo consultor por item (senão, a lista).
      *
-     * @param array<string, mixed> $result
+     * @param array<string, mixed> $result resultado de OfferPricing::price()
      * @param list<array<string, mixed>> $products
+     * @param array<string, float> $negotiatedByCode
      * @return list<array<string, mixed>>
      */
-    public static function linesFromOffer(array $result, array $products): array
+    public static function linesFromOffer(array $result, array $products, array $negotiatedByCode = []): array
     {
         $byId = [];
         foreach ($products as $p) {
-            $byId[$p['productId']] ??= $p;
+            $byId[(string) $p['productId']] ??= $p;
         }
         $lines = [];
         foreach ($result['items'] as $i) {
@@ -46,19 +52,20 @@ final class Negotiation
             $p = $byId[$i['productId']];
             $lines[] = [
                 'kind' => self::OFERTA,
-                'slot' => $i['slot'],
-                'productId' => $p['productId'],
-                'productName' => $p['name'],
+                'code' => $i['code'],
+                'productId' => $i['productId'],
+                'productName' => $i['productName'],
                 'portfolioSegment' => $p['portfolioSegment'] ?? null,
                 'packageMultiple' => (float) $p['packageMultiple'],
                 'volume' => $i['volumeFinal'],
                 'volumeMin' => $i['volumeMin'],
-                'volumeMax' => OfferEngine::roundUpToMultiple($i['volumePotential'], (float) $p['packageMultiple']),
+                'volumeMax' => $i['volumePotential'],
                 'listPrice' => $i['listPriceAtDue'],
-                'clientPrice' => $i['calculatedUnitPrice'],
+                'clientPrice' => $i['clientPrice'],
                 'offerPrice' => $i['offerPrice'],
-                'negotiatedPrice' => $i['offerPrice'],
-                'floorPrice' => $i['roleFloorPrice'] ?? $i['offerPrice'],
+                'floorPrice' => $i['floorPrice'],
+                'floorLimitedBy' => $i['floorLimitedBy'],
+                'negotiatedPrice' => isset($negotiatedByCode[$i['code']]) ? (float) $negotiatedByCode[$i['code']] : $i['listPriceAtDue'],
                 'managementCost' => $p['managementCost'] ?? null,
             ];
         }
@@ -66,40 +73,39 @@ final class Negotiation
     }
 
     /**
-     * Linha de venda transacional: preço cliente é o menor preço possível; oferta = cliente.
+     * Linha de venda transacional: preço oferta = preço cliente; piso = preço cliente − autonomia.
      *
      * @param array<string, mixed> $product
-     * @param array<string, mixed> $ctx
+     * @param array<string, mixed> $ctx contexto do motor (OfferPricing)
      * @return array<string, mixed>
      */
-    public static function transactionalLine(array $product, float $volume, ClientProductMatrix $matrix, array $ctx): array
+    public static function transactionalLine(array $product, float $volume, PriceMatrix $matrix, array $ctx): array
     {
-        $m = $matrix->get($ctx['segment'], $product['productClass']);
-        $interest = TimeValue::interestFraction($ctx['financial'], $ctx['dueDate'], $ctx['payment']);
-        $list = TimeValue::listPriceAtDue((float) $product['listPrice'], $interest, $ctx['payment'], (float) $m['cashDiscountPct']);
-        $cp = ClientProductMatrix::clientPrice($list, $m, $ctx['user'], $ctx['mode']);
+        $cell = $matrix->get($ctx['segment'], $product['productClass'], $ctx['channel'] ?? null);
+        $pr = PriceMatrix::prices($product, $cell, $ctx, TimeValue::fractionUntil($ctx['financial'], $ctx['dueDate']));
+        $client = max($pr['clientPrice'], $pr['productFloorPrice']);
+        $fl = Autonomy::floor($client, $cell, $ctx, null, $pr['capPrice'], $pr['productFloorPrice']);
         return [
             'kind' => self::VT,
-            'slot' => null,
-            'productId' => $product['productId'],
+            'code' => null,
+            'productId' => (string) $product['productId'],
             'productName' => $product['name'],
             'portfolioSegment' => $product['portfolioSegment'] ?? null,
             'packageMultiple' => (float) $product['packageMultiple'],
             'volume' => $volume,
-            'listPrice' => $list,
-            'clientPrice' => $cp['clientPrice'],
-            'offerPrice' => $cp['clientPrice'],
-            'negotiatedPrice' => $cp['clientPrice'],
-            'floorPrice' => empty($ctx['capTotalDiscountAtMatrixMax'])
-                ? ClientProductMatrix::roleFloor($cp['clientPrice'], $m, $ctx['user'])
-                : max(ClientProductMatrix::roleFloor($cp['clientPrice'], $m, $ctx['user']), ClientProductMatrix::totalDiscountCapPrice($list, $m)),
+            'listPrice' => $pr['listPriceAtDue'],
+            'clientPrice' => $client,
+            'offerPrice' => $client,
+            'floorPrice' => $fl['floorPrice'],
+            'floorLimitedBy' => $fl['floorLimitedBy'],
+            'negotiatedPrice' => $pr['listPriceAtDue'],
             'managementCost' => $product['managementCost'] ?? null,
         ];
     }
 
     /**
-     * Piso negociável da linha: preço oferta (oferta) ou preço cliente (VT), já com o ajuste
-     * adicional em cascata dos papéis até o do usuário (Odin V2).
+     * Piso negociável da linha: preço oferta (oferta) ou preço cliente (VT), menos a autonomia do
+     * papel e a exceção aprovada.
      *
      * @param array<string, mixed> $l
      */
@@ -154,15 +160,20 @@ final class Negotiation
             'negotiated' => $t['negotiated'],
             'marginValue' => $t['marginValue'],
             'marginPct' => $t['marginBase'] == 0.0 ? 0.0 : (100 * $t['marginValue']) / $t['marginBase'],
-            'adjustmentValue' => $t['negotiated'] - $t['offer'],
-            'adjustmentPct' => $t['offer'] == 0.0 ? 0.0 : (100 * ($t['negotiated'] - $t['offer'])) / $t['offer'],
+            // Ajuste total contra a LISTA (Odin): negativo = desconto concedido.
+            'adjustmentValue' => $t['negotiated'] - $t['list'],
+            'adjustmentPct' => $t['list'] == 0.0 ? 0.0 : (100 * ($t['negotiated'] - $t['list'])) / $t['list'],
         ];
     }
 
     /**
-     * Edição do preço negociado total (Odin, regra 10) — redistribui proporcionalmente:
-     *   novo total do item = (total do item / total) × novo total; unitário = / volume.
-     * Não aceita total abaixo do piso: total da oferta, menos o ajuste adicional do papel.
+     * Edição do preço negociado total (Odin, regra 10). Não aceita total abaixo da soma dos pisos.
+     *
+     * - SUBIR o total: redistribui proporcionalmente ao valor de cada item (regra do Odin).
+     * - BAIXAR o total: a redução é dividida na proporção da FOLGA de cada item até o seu piso.
+     *   Como o negociado começa na lista (spec v2 §6) e os pisos diferem por item, o corte
+     *   puramente proporcional jogaria itens com pouco desconto abaixo do próprio piso mesmo com
+     *   o total válido. Assim, qualquer total ≥ Σ pisos é atingível sem violar nenhum item.
      *
      * @param list<array<string, mixed>> $lines
      * @return list<array<string, mixed>>
@@ -171,15 +182,28 @@ final class Negotiation
     {
         $current = 0.0;
         $floor = 0.0;
+        $room = 0.0;
         foreach ($lines as $l) {
             $current += $l['negotiatedPrice'] * $l['volume'];
             $floor += self::floorOf($l) * $l['volume'];
+            $room += max(0.0, $l['negotiatedPrice'] - self::floorOf($l)) * $l['volume'];
         }
         if ($newTotal < $floor - 1e-6) {
             throw new PricingException(sprintf('Total negociado %.2f abaixo do piso permitido ao seu papel (%.2f)', $newTotal, $floor));
         }
         if ($current == 0.0) {
             return $lines;
+        }
+        $cut = $current - $newTotal;
+        if ($cut > 0 && $room > $cut - 1e-6) {
+            return array_map(static function (array $l) use ($cut, $room) {
+                if ($l['volume'] == 0) {
+                    return $l;
+                }
+                $r = max(0.0, $l['negotiatedPrice'] - self::floorOf($l)) * $l['volume'];
+                $l['negotiatedPrice'] = ($l['negotiatedPrice'] * $l['volume'] - $cut * $r / $room) / $l['volume'];
+                return $l;
+            }, $lines);
         }
         return array_map(static function (array $l) use ($current, $newTotal) {
             if ($l['volume'] == 0) {
@@ -225,12 +249,12 @@ final class Negotiation
             }
             if ($l['negotiatedPrice'] + 1e-9 < self::floorOf($l)) {
                 $what = $l['kind'] === self::OFERTA ? 'preço oferta' : 'preço cliente';
-                $issues[] = ['code' => 'PRECO_ABAIXO_PISO', 'message' => "{$l['productName']}: preço negociado abaixo do piso ({$what} com o ajuste do seu papel)", 'productId' => $id];
+                $issues[] = ['code' => 'PRECO_ABAIXO_PISO', 'message' => "{$l['productName']}: preço negociado abaixo do piso ({$what} menos a sua autonomia)", 'productId' => $id];
             }
         }
         $tot = self::totals($lines, 1.0);
         if ($tot['negotiated'] + 1e-6 < $tot['floor']) {
-            $issues[] = ['code' => 'TOTAL_ABAIXO_OFERTA', 'message' => 'Total negociado abaixo do piso permitido ao seu papel'];
+            $issues[] = ['code' => 'TOTAL_ABAIXO_PISO', 'message' => 'Total negociado abaixo do piso permitido ao seu papel'];
         }
         return $issues;
     }

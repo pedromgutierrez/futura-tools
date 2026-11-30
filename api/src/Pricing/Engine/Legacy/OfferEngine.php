@@ -1,6 +1,9 @@
 <?php
 
-namespace App\Pricing\Engine;
+namespace App\Pricing\Engine\Legacy;
+
+use App\Pricing\Engine\PricingException;
+use App\Pricing\Engine\TimeValue;
 
 /**
  * Motor da OFERTA ESTRUTURADA — réplica fiel da aba "Oferta" da planilha Odin/SinAgro

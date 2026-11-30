@@ -3,7 +3,6 @@
 namespace App\Command;
 
 use App\Entity\Company;
-use App\Entity\PricingProfile;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -17,7 +16,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
  * Cria/atualiza um usuário. Uso:
- *   app:create-user email senha ROLE_PRICING --company=sinova-demo --profile=DN
+ *   app:create-user email senha ROLE_COMERCIAL --company=sinova-demo --papel=CONSULTOR
  */
 #[AsCommand(name: 'app:create-user', description: 'Cria um usuário (login JWT)')]
 class CreateUserCommand extends Command
@@ -33,9 +32,9 @@ class CreateUserCommand extends Command
     {
         $this->addArgument('email', InputArgument::REQUIRED, 'E-mail (login)')
             ->addArgument('password', InputArgument::REQUIRED, 'Senha')
-            ->addArgument('role', InputArgument::OPTIONAL, 'ROLE_ADMIN | ROLE_PRICING | ROLE_APROVADOR | ROLE_COMERCIAL', 'ROLE_ADMIN')
+            ->addArgument('role', InputArgument::OPTIONAL, 'ROLE_ADMIN | ROLE_PRICING | ROLE_COMERCIAL', 'ROLE_ADMIN')
             ->addOption('company', null, InputOption::VALUE_REQUIRED, 'Slug da empresa (vazio = operador do hub)')
-            ->addOption('profile', null, InputOption::VALUE_REQUIRED, 'Nome do perfil de negociação (ex.: DN, RTV/ATV)');
+            ->addOption('papel', null, InputOption::VALUE_REQUIRED, 'Código do papel na hierarquia comercial da empresa (ex.: CONSULTOR, GERENTE)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -53,8 +52,12 @@ class CreateUserCommand extends Command
                 return Command::FAILURE;
             }
             $user->setCompany($company);
-            if ($name = $input->getOption('profile')) {
-                $user->setPricingProfile($this->em->getRepository(PricingProfile::class)->findOneBy(['company' => $company, 'name' => $name]));
+            if ($papel = $input->getOption('papel')) {
+                if (!$company->settings()->hasRole($papel)) {
+                    $io->error("Papel {$papel} não existe na hierarquia de {$slug}: " . implode(', ', $company->settings()->roleChain()));
+                    return Command::FAILURE;
+                }
+                $user->setCommercialRole($papel);
             }
         }
         $this->em->persist($user);

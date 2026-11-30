@@ -14,7 +14,8 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * - Rascunho aceita salvamentos parciais (o time de Pricing preenche aos poucos).
  * - Ativar exige: nome, cultura, safra, vigência, lista de preços, ≥ 1 regional, ≥ 1 modalidade
- *   e ≥ 1 item com produto; e valida que todo catalisador referenciado existe na oferta.
+ *   e ≥ 1 item; todo item com produto e preço na lista; MS% coerentes (oferta ≤ objetivo ≤ máximo,
+ *   gatilho < objetivo); grupos e combos apontando para itens/grupos que existem.
  * - Ativa não se edita (auditoria): copia-se para um novo rascunho.
  */
 final class OfferService
@@ -37,12 +38,17 @@ final class OfferService
             'status' => $o->getStatus(),
             'regionals' => $o->getRegionals(),
             'paymentModalities' => $o->getPaymentModalities(),
-            'phases' => $o->getPhases(),
+            'channels' => $o->getChannels(),
+            'groups' => $o->getGroups(),
+            'noExtraAutonomy' => $o->isNoExtraAutonomy(),
+            'hidePrices' => $o->isHidePrices(),
+            'roleAutonomyCapPct' => (object) $o->getRoleAutonomyCapPct(),
             'priceListId' => $o->getPriceList()?->getId(),
             'items' => array_map(static function (OfferItem $i) {
                 $e = $i->toEngine();
                 $e['productName'] = $i->getProduct()?->getName();
-                $e['locomotive'] = $i->isLocomotive();
+                $e['productClass'] = $i->getProduct()?->getProductClass();
+                $e['unit'] = $i->getProduct()?->getUnit();
                 return $e;
             }, $o->getItems()->toArray()),
         ];
@@ -67,7 +73,11 @@ final class OfferService
         }
         if (isset($p['regionals'])) { $offer->setRegionals($p['regionals']); }
         if (isset($p['paymentModalities'])) { $offer->setPaymentModalities($p['paymentModalities']); }
-        if (isset($p['phases'])) { $offer->setPhases($p['phases']); }
+        if (isset($p['channels'])) { $offer->setChannels($p['channels']); }
+        if (isset($p['groups'])) { $offer->setGroups($p['groups']); }
+        if (array_key_exists('noExtraAutonomy', $p)) { $offer->setNoExtraAutonomy((bool) $p['noExtraAutonomy']); }
+        if (array_key_exists('hidePrices', $p)) { $offer->setHidePrices((bool) $p['hidePrices']); }
+        if (isset($p['roleAutonomyCapPct'])) { $offer->setRoleAutonomyCapPct((array) $p['roleAutonomyCapPct']); }
         if (array_key_exists('priceListId', $p)) {
             $pl = $p['priceListId'] ? $this->em->find(PriceList::class, (int) $p['priceListId']) : null;
             if ($pl && $pl->getCompany()->getId() !== $company->getId()) {
@@ -78,8 +88,14 @@ final class OfferService
         if (isset($p['items'])) {
             $offer->clearItems();
             $this->em->persist($offer);
-            $this->em->flush(); // remove os itens antigos antes de recriar (unique offer+slot)
+            $this->em->flush(); // remove os itens antigos antes de recriar (unique offer+code)
+            $codes = [];
             foreach (array_values($p['items']) as $k => $it) {
+                $it['code'] = trim((string) ($it['code'] ?? '')) ?: 'I' . ($k + 1);
+                if (isset($codes[$it['code']])) {
+                    throw new \DomainException("Código de item repetido: {$it['code']}.");
+                }
+                $codes[$it['code']] = true;
                 $item = (new OfferItem())->applyValues($it)->setSortOrder($k);
                 if (!empty($it['productId'])) {
                     $prod = $this->em->find(Product::class, (int) $it['productId']);
@@ -105,27 +121,49 @@ final class OfferService
         if (!$o->getPriceList()) { $p[] = 'Selecione a lista de preços.'; }
         if (!$o->getRegionals()) { $p[] = 'Selecione ao menos uma regional.'; }
         if (!$o->getPaymentModalities()) { $p[] = 'Selecione ao menos uma modalidade de pagamento.'; }
-        $slots = [];
-        $comProduto = 0;
-        foreach ($o->getItems() as $i) {
-            $slots[$i->getSlot()] = true;
-            $comProduto += $i->getProduct() ? 1 : 0;
+        if ($o->getItems()->isEmpty()) { $p[] = 'A oferta precisa de ao menos um item.'; }
+
+        $cfg = $o->getCompany()->settings();
+        foreach ($o->getChannels() as $ch) {
+            if (!\in_array($ch, $cfg->channelCodes(), true)) { $p[] = "Canal {$ch} não existe na configuração da empresa."; }
         }
-        if ($comProduto === 0) { $p[] = 'A oferta precisa de ao menos um item com produto.'; }
-        $phases = array_column($o->getPhases(), 'phase');
+        foreach (array_keys($o->getRoleAutonomyCapPct()) as $r) {
+            if (!$cfg->hasRole((string) $r)) { $p[] = "Limite de autonomia para papel inexistente: {$r}."; }
+        }
+
+        $items = [];
         foreach ($o->getItems() as $i) {
-            foreach (array_keys($i->getCatalystFactors()) as $s) {
-                if (!isset($slots[$s])) { $p[] = "{$i->getSlot()}: catalisador {$s} não existe na oferta."; }
+            $items[$i->getCode()] = $i;
+        }
+        $groups = [];
+        foreach ($o->getGroups() as $g) {
+            if (isset($groups[$g['code']]) || isset($items[$g['code']])) { $p[] = "Código de grupo repetido ou igual a um item: {$g['code']}."; }
+            $groups[$g['code']] = true;
+            if (!$g['items']) { $p[] = "Grupo {$g['name']} sem itens."; }
+            foreach ($g['items'] as $c) {
+                if (!isset($items[$c])) { $p[] = "Grupo {$g['name']}: item {$c} não existe na oferta."; }
             }
-            foreach (array_keys($i->getPhaseTotalFactors()) as $ph) {
-                if (!\in_array((int) $ph, array_map('intval', $phases), true)) { $p[] = "{$i->getSlot()}: fase {$ph} não existe na oferta."; }
+        }
+        $priced = [];
+        foreach ($o->getPriceList()?->getItems() ?? [] as $pli) {
+            $priced[$pli->getProduct()->getId()] = true;
+        }
+        foreach ($items as $code => $i) {
+            $name = $i->getProduct()?->getName() ?? $code;
+            if (!$i->getProduct()) {
+                $p[] = "Item {$code}: selecione o produto.";
+            } elseif ($o->getPriceList() && !isset($priced[$i->getProduct()->getId()])) {
+                $p[] = "{$name} sem preço na lista {$o->getPriceList()->getName()}.";
             }
-            if ($i->getProduct() && $o->getPriceList()) {
-                $temPreco = false;
-                foreach ($o->getPriceList()->getItems() as $pli) {
-                    $temPreco = $temPreco || $pli->getProduct()->getId() === $i->getProduct()->getId();
-                }
-                if (!$temPreco) { $p[] = "{$i->getProduct()->getName()} sem preço na lista {$o->getPriceList()->getName()}."; }
+            if ($i->getDose() <= 0) { $p[] = "{$name}: informe a dose."; }
+            if ($i->getMsObjectivePct() <= 0) { $p[] = "{$name}: informe o MS% objetivo."; }
+            if ($i->getMsOfferPct() > $i->getMsObjectivePct()) { $p[] = "{$name}: MS% oferta acima do objetivo."; }
+            if ($i->getMsObjectivePct() > $i->getMsMaxPct()) { $p[] = "{$name}: MS% objetivo acima do máximo."; }
+            if ($i->getMsTriggerPct() >= $i->getMsObjectivePct() && $i->getMsObjectivePct() > 0) { $p[] = "{$name}: o gatilho precisa ficar abaixo do objetivo."; }
+            foreach ($i->getCombos() as $c) {
+                $ok = $c['type'] === OfferItem::COMBO_GRUPO ? isset($groups[$c['ref']]) : isset($items[$c['ref']]);
+                if (!$ok) { $p[] = "{$name}: catalisador {$c['ref']} não existe na oferta."; }
+                if ($c['discountPct'] < 0) { $p[] = "{$name}: desconto de combo negativo."; }
             }
         }
         return $p;
@@ -154,11 +192,7 @@ final class OfferService
     {
         $data = $this->serialize($o);
         $data['name'] = $o->getName() . ' (cópia)';
-        $data['items'] = array_map(static function ($i) {
-            $i['catalystFactorsPct'] = (array) $i['catalystFactorsPct'];
-            $i['phaseTotalFactorsPct'] = (array) $i['phaseTotalFactorsPct'];
-            return $i;
-        }, $data['items']);
+        $data['roleAutonomyCapPct'] = (array) $data['roleAutonomyCapPct'];
         return $this->saveDraft($o->getCompany(), $data);
     }
 }

@@ -1,6 +1,9 @@
 <?php
 
-namespace App\Pricing\Engine;
+namespace App\Pricing\Engine\Legacy;
+
+use App\Pricing\Engine\PricingException;
+use App\Pricing\Engine\TimeValue;
 
 /**
  * Matriz cliente × produto (Fonte Geral!O:AC da planilha / "Configuração matriz cliente x produto"

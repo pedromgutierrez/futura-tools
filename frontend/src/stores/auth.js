@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import api from '../api'
 
-// lexik JWT (POST /api/login_check). Os papéis vêm no payload do token (roles).
+// lexik JWT (POST /api/login_check). Os papéis de sistema vêm no token; o papel na hierarquia
+// comercial e a configuração da empresa vêm de GET /api/me (carregado uma vez por sessão).
 function payload(token) {
   try {
     return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
@@ -14,6 +15,7 @@ export const useAuth = defineStore('auth', {
   state: () => ({
     token: localStorage.getItem('zeus_token') || '',
     email: localStorage.getItem('zeus_email') || '',
+    me: null,
   }),
   getters: {
     isAuthenticated: (s) => !!s.token,
@@ -21,9 +23,10 @@ export const useAuth = defineStore('auth', {
     isPricing() {
       return this.roles.includes('ROLE_PRICING') || this.roles.includes('ROLE_ADMIN')
     },
-    isAprovador() {
-      return this.roles.includes('ROLE_APROVADOR') || this.roles.includes('ROLE_ADMIN')
-    },
+    /** Decide exceções quem tem alguém abaixo na hierarquia da empresa. */
+    decidesExceptions: (s) => !!s.me?.decidesExceptions,
+    settings: (s) => s.me?.settings || null,
+    roleName: (s) => s.me?.commercialRole?.name || null,
   },
   actions: {
     async login(email, password) {
@@ -32,10 +35,17 @@ export const useAuth = defineStore('auth', {
       this.email = email
       localStorage.setItem('zeus_token', data.token)
       localStorage.setItem('zeus_email', email)
+      await this.loadMe(true)
+    },
+    async loadMe(force = false) {
+      if (!this.token || (this.me && !force)) return this.me
+      this.me = (await api.get('/api/me')).data
+      return this.me
     },
     logout() {
       this.token = ''
       this.email = ''
+      this.me = null
       localStorage.removeItem('zeus_token')
       localStorage.removeItem('zeus_email')
     },

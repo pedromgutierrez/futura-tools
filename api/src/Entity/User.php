@@ -11,8 +11,11 @@ use Symfony\Component\Security\Core\User\UserInterface;
 /**
  * Usuário do Zeus (login por e-mail, lexik JWT — mesmo padrão da plataforma XAgro).
  *
- * Papéis: ROLE_ADMIN (hub), ROLE_PRICING (configura matriz/ofertas/listas e vê custo e margem),
- * ROLE_APROVADOR (decide ajuste coletivo), ROLE_COMERCIAL (negocia a própria carteira).
+ * Papéis de SISTEMA: ROLE_ADMIN (hub), ROLE_PRICING (configura matriz/ofertas/listas e vê custo e
+ * margem), ROLE_COMERCIAL (negocia a própria carteira).
+ *
+ * Papel COMERCIAL (`commercialRole`): posição na hierarquia da empresa (padrão Consultor → Gerente →
+ * Diretor). Define a autonomia de preço e quem decide exceções de quem (cadeia de alçada).
  */
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\HasLifecycleCallbacks]
@@ -49,9 +52,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\ManyToOne]
     private ?Company $company = null;
 
-    /** Perfil de negociação (AMI / preço mínimo). */
-    #[ORM\ManyToOne]
-    private ?PricingProfile $pricingProfile = null;
+    /** Código do papel na hierarquia comercial da empresa (CompanySettings::roleChain()). */
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $commercialRole = null;
 
     #[ORM\PrePersist]
     public function setInitialTimestamps(): void
@@ -93,8 +96,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getCompany(): ?Company { return $this->company; }
     public function setCompany(?Company $v): static { $this->company = $v; return $this; }
-    public function getPricingProfile(): ?PricingProfile { return $this->pricingProfile; }
-    public function setPricingProfile(?PricingProfile $v): static { $this->pricingProfile = $v; return $this; }
+    public function getCommercialRole(): ?string { return $this->commercialRole; }
+    public function setCommercialRole(?string $v): static { $this->commercialRole = $v; return $this; }
 
     public function eraseCredentials(): void
     {

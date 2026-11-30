@@ -62,13 +62,15 @@ class PricingController extends ApiController
                 'id' => $o->getId(), 'name' => $o->getName(), 'season' => $o->getSeason(), 'culture' => $o->getCulture(),
                 'validTo' => self::d($o->getValidTo()), 'paymentModalities' => $o->getPaymentModalities(),
                 'priceListId' => $o->getPriceList()?->getId(),
+                'channels' => $o->getChannels(),
+                'restrictions' => $o->restrictions(),
                 'enabled' => $regionalOk,
                 'disabledReason' => $regionalOk ? null : 'Oferta não configurada para a regional do cliente',
             ];
         }
         $lists = array_values(array_map(static fn (PriceList $l) => [
             'id' => $l->getId(), 'name' => $l->getName(), 'kind' => $l->getKind(), 'season' => $l->getSeason(),
-            'currency' => $l->getCurrency(), 'paymentModalities' => $l->getPaymentModalities(),
+            'currency' => $l->getCurrency(), 'paymentModalities' => $l->getPaymentModalities(), 'channels' => $l->getChannels(),
         ], array_filter(
             $this->em->getRepository(PriceList::class)->findBy(['company' => $company, 'valid' => true]),
             static fn (PriceList $l) => $l->isAvailableOn($today),
@@ -81,7 +83,9 @@ class PricingController extends ApiController
 
         return new JsonResponse([
             'client' => ['id' => $client->getId(), 'name' => $client->getName(), 'segment' => $client->getSegment(),
-                'segmentSource' => $client->getSegmentSource(), 'regional' => $client->getRegional(), 'state' => $client->getState()],
+                'segmentSource' => $client->getSegmentSource(), 'regional' => $client->getRegional(), 'state' => $client->getState(),
+                'channel' => $client->getChannel()],
+            'channels' => $company->settings()->toArray()['channels'],
             'areas' => $areas,
             'offers' => $offers,
             'priceLists' => $lists,

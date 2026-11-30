@@ -1,6 +1,8 @@
 <script setup>
 // Tela de NEGOCIAÇÃO (Odin: Home → Configuração de manejo → Negociação → Resumo).
 // Toda edição chama o simulador do servidor (POST /api/pricing/simulate); a tela só desenha.
+// Spec v2 §6: o preço negociado começa na LISTA; o consultor desce até o piso dele (preço oferta
+// menos a autonomia do papel e a exceção aprovada), item a item ou pelo total.
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api, { erroDe } from '../api'
@@ -25,10 +27,11 @@ const form = reactive({
   priceListId: null,
   payment: 'A_PRAZO',
   dueDate: null,
-  mode: 'COLETIVO',
+  channel: null,
   area: null,
 })
-const volumes = reactive({}) // slot -> volume
+const volumes = reactive({}) // código do item -> volume
+const precos = reactive({}) // código do item -> preço negociado
 const vt = ref([]) // [{productId, name, volume, negotiatedPrice}]
 const negotiatedTotal = ref(null)
 const result = ref(null)
@@ -36,7 +39,7 @@ const erro = ref('')
 const calculando = ref(false)
 const salvando = ref(false)
 const snack = ref({ show: false, text: '', color: 'success' })
-const ajusteDialog = ref({ show: false, pct: 2, justificativa: '' })
+const ajusteDialog = ref({ show: false, pct: 1, justificativa: '' })
 const perdidaDialog = ref({ show: false, motivo: '' })
 const produtoBusca = ref('')
 const produtos = ref([])
@@ -44,6 +47,9 @@ const produtos = ref([])
 const editavel = computed(() => status.value === 'EM_NEGOCIACAO')
 const seesCost = computed(() => manejo.value?.seesCost ?? auth.isPricing)
 const currency = computed(() => result.value?.context?.priceList?.currency || 'BRL')
+const pricesHidden = computed(() => !!result.value?.pricesHidden)
+const restricoes = computed(() => result.value?.context?.offer?.restrictions || {})
+const canais = computed(() => (manejo.value?.channels || []).map((c) => ({ title: c.name, value: c.code })))
 
 const seasons = computed(() => Object.keys(manejo.value?.areas || {}))
 const cultures = computed(() => Object.keys(manejo.value?.areas?.[form.season] || {}))
@@ -79,7 +85,9 @@ function aplicarDefaults() {
   form.offerId = of ? of.id : null
   form.priceListId = of?.priceListId || (manejo.value?.priceLists || []).find((l) => l.season === form.season)?.id || null
   form.dueDate = term.value?.interestStartDate || null
+  form.channel = manejo.value?.client?.channel || manejo.value?.channels?.[0]?.code || null
   Object.keys(volumes).forEach((k) => delete volumes[k])
+  Object.keys(precos).forEach((k) => delete precos[k])
   negotiatedTotal.value = null
 }
 
@@ -93,9 +101,13 @@ function requisicao() {
     culture: form.culture,
     dueDate: form.dueDate,
     payment: form.payment,
-    mode: form.mode,
-    areaByCulture: form.area !== null && form.area !== '' ? { [form.culture]: +form.area } : undefined,
-    items: Object.entries(volumes).map(([slot, volume]) => ({ slot, volume: +volume })),
+    channel: form.channel,
+    area: form.area !== null && form.area !== '' ? +form.area : undefined,
+    items: [...new Set([...Object.keys(volumes), ...Object.keys(precos)])].map((code) => ({
+      code,
+      ...(volumes[code] !== undefined ? { volume: +volumes[code] } : {}),
+      ...(precos[code] !== undefined && precos[code] !== '' ? { negotiatedPrice: +precos[code] } : {}),
+    })),
     transactional: vt.value.map((v) => ({
       productId: v.productId,
       volume: +v.volume || 0,
@@ -121,14 +133,14 @@ function simular() {
     }
   }, 300)
 }
-watch(() => [form.offerId, form.priceListId, form.payment, form.dueDate, form.mode, form.area], simular)
+watch(() => [form.offerId, form.priceListId, form.payment, form.dueDate, form.channel, form.area], simular)
 watch(() => [form.season, form.culture], () => { if (cliente.value && !carregando.value) { aplicarDefaults(); simular() } })
 
 // ── linhas da tela
 const linhasOferta = computed(() => {
   const items = result.value?.offer?.items || []
-  const lines = Object.fromEntries((result.value?.lines || []).filter((l) => l.kind === 'OFERTA').map((l) => [l.slot, l]))
-  return items.filter((i) => i.productId).map((i) => ({ ...i, line: lines[i.slot] }))
+  const lines = Object.fromEntries((result.value?.lines || []).filter((l) => l.kind === 'OFERTA').map((l) => [l.code, l]))
+  return items.filter((i) => i.productId).map((i) => ({ ...i, line: lines[i.code] }))
 })
 const grupos = computed(() => {
   const g = {}
@@ -142,11 +154,23 @@ const linhasVt = computed(() => (result.value?.lines || []).filter((l) => l.kind
 const totals = computed(() => result.value?.totals || {})
 const issues = computed(() => result.value?.issues || [])
 
-function setVolume(slot, v) {
-  volumes[slot] = v === '' ? 0 : +v
+const gruposOferta = computed(() => result.value?.offer?.groups || [])
+
+function setVolume(code, v) {
+  volumes[code] = v === '' ? 0 : +v
   negotiatedTotal.value = null
   simular()
 }
+function setPreco(code, v) {
+  if (v === '' || v === null) delete precos[code]
+  else precos[code] = +v
+  negotiatedTotal.value = null
+  simular()
+}
+function contribTxt(i) {
+  return (i.contributions || []).map((c) => `${c.self ? 'próprio item' : c.name}: ${num(c.contributionPct, 2)}% de ${num(c.comboDiscountPct, 2)}% (share ${num(c.sharePct, 1)}% · gatilho ${num(c.msTriggerPct, 0)} → objetivo ${num(c.msObjectivePct, 0)})`).join('\n')
+}
+const LIMITE = { TETO_MATRIZ: 'teto da matriz', PISO_PRODUTO: 'preço mínimo do produto' }
 function editarTotal(v) {
   negotiatedTotal.value = v
   simular()
@@ -196,10 +220,10 @@ async function salvar() {
 }
 async function pedirAjuste() {
   try {
-    await api.post(`/api/negotiations/${negotiationId.value}/ajuste-coletivo`, { pct: +ajusteDialog.value.pct, justificativa: ajusteDialog.value.justificativa })
+    await api.post(`/api/negotiations/${negotiationId.value}/excecao`, { pct: +ajusteDialog.value.pct, justificativa: ajusteDialog.value.justificativa })
     status.value = 'AGUARDANDO_AJUSTE'
     ajusteDialog.value.show = false
-    snack.value = { show: true, text: 'Pedido de ajuste enviado à alçada.', color: 'success' }
+    snack.value = { show: true, text: 'Pedido de exceção enviado à alçada.', color: 'success' }
   } catch (e) {
     snack.value = { show: true, text: erroDe(e), color: 'error' }
   }
@@ -230,11 +254,15 @@ async function carregarRequisicao(req) {
   await escolherCliente(c, true)
   Object.assign(form, {
     season: req.season, culture: req.culture, offerId: req.offerId, priceListId: req.priceListId,
-    payment: req.payment, dueDate: req.dueDate, mode: req.mode || 'COLETIVO',
-    area: manejo.value?.areas?.[req.season]?.[req.culture] ?? null,
+    payment: req.payment, dueDate: req.dueDate, channel: req.channel || manejo.value?.client?.channel || null,
+    area: req.area ?? manejo.value?.areas?.[req.season]?.[req.culture] ?? null,
   })
   Object.keys(volumes).forEach((k) => delete volumes[k])
-  for (const i of req.items || []) if (i.volume !== undefined) volumes[i.slot] = i.volume
+  Object.keys(precos).forEach((k) => delete precos[k])
+  for (const i of req.items || []) {
+    if (i.volume !== undefined) volumes[i.code] = i.volume
+    if (i.negotiatedPrice !== undefined) precos[i.code] = i.negotiatedPrice
+  }
   vt.value = (req.transactional || []).map((t) => ({ ...t, name: t.productId }))
   negotiatedTotal.value = req.negotiatedTotal ?? null
   carregando.value = false
@@ -263,7 +291,7 @@ const unitOf = (i) => i.unit || ''
       <template v-if="negotiationId">
         <v-btn variant="text" prepend-icon="mdi-content-copy" @click="duplicar">Duplicar</v-btn>
         <v-btn v-if="editavel" variant="text" color="error" prepend-icon="mdi-close-circle-outline" @click="perdidaDialog.show = true">Perdida</v-btn>
-        <v-btn v-if="editavel && form.mode === 'COLETIVO'" variant="tonal" color="warning" prepend-icon="mdi-account-arrow-up-outline" class="ml-2" @click="ajusteDialog.show = true">Pedir ajuste coletivo</v-btn>
+        <v-btn v-if="editavel && !restricoes.noExtraAutonomy" variant="tonal" color="warning" prepend-icon="mdi-account-arrow-up-outline" class="ml-2" @click="ajusteDialog.show = true">Pedir exceção</v-btn>
       </template>
     </div>
 
@@ -315,7 +343,7 @@ const unitOf = (i) => i.unit || ''
             <v-text-field v-model="form.dueDate" type="date" label="Vencimento" hide-details :disabled="!editavel" :hint="term?.maxDueDate ? `máx. ${data(term.maxDueDate)}` : ''" />
           </v-col>
           <v-col cols="12" md="2">
-            <v-select v-model="form.mode" :items="[{ title: 'Coletivo', value: 'COLETIVO' }, { title: 'Individual', value: 'INDIVIDUAL' }]" label="Ajuste" variant="outlined" rounded="lg" hide-details :disabled="!editavel" />
+            <v-select v-model="form.channel" :items="canais" label="Canal de venda" variant="outlined" rounded="lg" hide-details :disabled="!editavel" />
           </v-col>
         </template>
       </v-row>
@@ -328,6 +356,18 @@ const unitOf = (i) => i.unit || ''
         <v-icon size="small">mdi-information-outline</v-icon>
         Preços atualizados conforme lista vigente · {{ result.timeComponent === 'antecipação' ? 'antecipação' : 'juros' }} do período {{ pct(Math.abs(result.interestFactor - 1) * 100) }}
         · {{ result.context.offer?.name }} (vigência até {{ data(result.context.offer?.validTo) }})
+      </div>
+      <div class="d-flex flex-wrap ga-2 mb-3 align-center">
+        <v-chip size="small" variant="tonal" prepend-icon="mdi-account-tie-outline">
+          {{ result.context.role?.name || 'sem papel comercial' }} · autonomia {{ result.context.autonomyMode === 'TETO' ? 'teto por papel' : 'em cascata' }}
+        </v-chip>
+        <v-chip v-if="result.context.exceptionPct > 0" size="small" color="warning" variant="tonal" prepend-icon="mdi-check-decagram-outline">Exceção aprovada {{ pct(result.context.exceptionPct) }}</v-chip>
+        <v-chip v-if="restricoes.noExtraAutonomy" size="small" color="error" variant="tonal">Oferta sem autonomia adicional</v-chip>
+        <v-chip v-if="pricesHidden" size="small" variant="tonal">Preços unitários ocultos nesta oferta</v-chip>
+        <v-chip v-for="gr in gruposOferta" :key="gr.code" size="small" :color="gr.progress >= 1 ? 'success' : gr.progress > 0 ? 'primary' : undefined" variant="outlined"
+          :title="`share ${num(gr.sharePct, 1)}% · gatilho ${num(gr.msTriggerPct, 1)}% → objetivo ${num(gr.msObjectivePct, 1)}%`">
+          {{ gr.name }} · {{ num(gr.sharePct, 0) }}% <span class="text-medium-emphasis ml-1">({{ num(gr.progress * 100, 0) }}% do caminho)</span>
+        </v-chip>
       </div>
 
       <!-- LISTA DE PRODUTOS DA OFERTA, por segmento -->
@@ -342,17 +382,19 @@ const unitOf = (i) => i.unit || ''
               <th style="min-width:240px">Produto</th><th class="text-right">Dose</th><th class="text-right">Vol. sugerido</th><th class="text-right">Vol. potencial</th>
               <th class="text-right" style="min-width:140px">Vol. negociação</th><th class="text-right">MS% produtor</th><th class="text-right">MS% objetivo</th>
               <th class="text-right">Desc. oferta</th>
-              <th v-if="seesCost" class="text-right">Preço lista</th><th v-if="seesCost" class="text-right">Preço cliente</th>
-              <th class="text-right">Preço oferta</th><th class="text-right">Preço negociado</th>
-              <th v-if="seesCost" class="text-right">Margem</th><th class="text-right">Total</th>
+              <template v-if="!pricesHidden">
+                <th class="text-right">Preço lista</th><th v-if="seesCost" class="text-right">Preço cliente</th>
+                <th class="text-right">Preço oferta</th><th class="text-right">Seu piso</th><th class="text-right" style="min-width:140px">Preço negociado</th>
+              </template>
+              <th v-if="seesCost" class="text-right">Margem</th><th v-if="!pricesHidden" class="text-right">Total</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="i in g.items" :key="i.slot">
+            <tr v-for="i in g.items" :key="i.code">
               <td>
                 <v-icon v-if="i.locomotive" size="small" color="amber">mdi-star</v-icon>
                 {{ i.productName }}
-                <div class="text-caption text-medium-emphasis">{{ i.slot }} · emb. {{ num(i.packageMultiple, 0) }} {{ unitOf(i) }}</div>
+                <div class="text-caption text-medium-emphasis">{{ i.code }} · emb. {{ num(i.packageMultiple, 0) }} {{ unitOf(i) }}</div>
               </td>
               <td class="num">{{ num(i.dose, 3) }}</td>
               <td class="num">{{ num(i.volumeSuggested, 0) }}</td>
@@ -360,20 +402,36 @@ const unitOf = (i) => i.unit || ''
               <td class="num">
                 <v-text-field
                   :model-value="i.volumeFinal" type="number" density="compact" hide-details variant="outlined"
-                  :step="i.packageMultiple" :disabled="!editavel" class="zeus-vol" @change="(e) => setVolume(i.slot, e.target.value)"
+                  :step="i.packageMultiple" :disabled="!editavel" class="zeus-vol" @change="(e) => setVolume(i.code, e.target.value)"
                 />
               </td>
               <td class="num">
-                <v-chip size="small" :color="i.msRealPct >= i.msObjectivePct ? 'success' : 'warning'" variant="tonal">{{ pct(i.msRealPct, 1) }}</v-chip>
+                <v-chip size="small" :color="i.sharePct + 1e-9 >= i.msObjectivePct ? 'success' : i.sharePct + 1e-9 >= i.msTriggerPct ? 'primary' : 'warning'" variant="tonal">{{ pct(i.sharePct, 1) }}</v-chip>
               </td>
-              <td class="num">{{ pct(i.msObjectivePct, 0) }}</td>
-              <td class="num">{{ pct(i.offerDiscountPct) }}</td>
-              <td v-if="seesCost" class="num">{{ money(i.listPriceAtDue, currency) }}</td>
-              <td v-if="seesCost" class="num">{{ money(i.calculatedUnitPrice, currency) }}</td>
-              <td class="num">{{ money(i.offerPrice, currency) }}</td>
-              <td class="num font-weight-bold">{{ money(i.line?.negotiatedPrice ?? i.offerPrice, currency) }}</td>
+              <td class="num">{{ pct(i.msObjectivePct, 0) }}<div class="text-caption text-medium-emphasis">gatilho {{ num(i.msTriggerPct, 0) }}</div></td>
+              <td class="num" :title="contribTxt(i)" style="cursor:help">
+                {{ pct(i.discountPct) }}
+                <div v-if="i.maxDiscountPct > 0" class="text-caption text-medium-emphasis">máx {{ num(i.maxDiscountPct, 1) }}</div>
+                <v-chip v-if="i.cappedByMatrixMax" size="x-small" color="warning" variant="tonal" title="Limitado pelo ajuste máximo da matriz">teto</v-chip>
+              </td>
+              <template v-if="!pricesHidden">
+                <td class="num">{{ money(i.listPriceAtDue, currency) }}</td>
+                <td v-if="seesCost" class="num">{{ money(i.clientPrice, currency) }}</td>
+                <td class="num">{{ money(i.offerPrice, currency) }}</td>
+                <td class="num" :title="i.floorLimitedBy ? `Limitado pelo ${LIMITE[i.floorLimitedBy]}` : `autonomia ${num(i.autonomyPct, 2)}%` + (i.exceptionPct ? ` + exceção ${num(i.exceptionPct, 2)}%` : '')">
+                  {{ money(i.floorPrice, currency) }}
+                  <v-icon v-if="i.floorLimitedBy" size="x-small" color="warning">mdi-arrow-collapse-down</v-icon>
+                </td>
+                <td class="num">
+                  <v-text-field
+                    :model-value="i.line ? +i.line.negotiatedPrice.toFixed(4) : ''" type="number" density="compact" hide-details variant="outlined"
+                    :disabled="!editavel || !i.line" class="zeus-vol" :error="!!i.line && i.line.negotiatedPrice + 1e-9 < i.line.floorPrice"
+                    @change="(e) => setPreco(i.code, e.target.value)"
+                  />
+                </td>
+              </template>
               <td v-if="seesCost" class="num">{{ i.line?.margin ? pct(i.line.margin.marginPct) : '—' }}</td>
-              <td class="num">{{ money((i.line?.negotiatedPrice ?? 0) * (i.line?.volume ?? 0), currency) }}</td>
+              <td v-if="!pricesHidden" class="num">{{ money((i.line?.negotiatedPrice ?? 0) * (i.line?.volume ?? 0), currency) }}</td>
             </tr>
           </tbody>
         </v-table>
@@ -393,14 +451,15 @@ const unitOf = (i) => i.unit || ''
         </div>
         <v-table v-if="linhasVt.length" density="compact" class="zeus-grid">
           <thead>
-            <tr><th>Produto</th><th class="text-right" style="min-width:140px">Volume</th><th v-if="seesCost" class="text-right">Preço lista</th><th class="text-right">Preço cliente (mín.)</th><th class="text-right" style="min-width:150px">Preço negociado</th><th v-if="seesCost" class="text-right">Margem</th><th class="text-right">Total</th><th></th></tr>
+            <tr><th>Produto</th><th class="text-right" style="min-width:140px">Volume</th><th class="text-right">Preço lista</th><th class="text-right">Preço cliente</th><th class="text-right">Seu piso</th><th class="text-right" style="min-width:150px">Preço negociado</th><th v-if="seesCost" class="text-right">Margem</th><th class="text-right">Total</th><th></th></tr>
           </thead>
           <tbody>
             <tr v-for="(l, k) in linhasVt" :key="l.productId">
               <td>{{ l.productName }} <span class="text-caption text-medium-emphasis">· emb. {{ num(l.packageMultiple, 0) }}</span></td>
               <td><v-text-field v-model="vt[k].volume" type="number" density="compact" hide-details variant="outlined" :disabled="!editavel" @update:model-value="simular" /></td>
-              <td v-if="seesCost" class="num">{{ money(l.listPrice, currency) }}</td>
+              <td class="num">{{ money(l.listPrice, currency) }}</td>
               <td class="num">{{ money(l.offerPrice, currency) }}</td>
+              <td class="num">{{ money(l.floorPrice, currency) }}</td>
               <td><v-text-field v-model="vt[k].negotiatedPrice" type="number" density="compact" hide-details variant="outlined" :placeholder="num(l.negotiatedPrice)" :disabled="!editavel" @update:model-value="simular" /></td>
               <td v-if="seesCost" class="num">{{ l.margin ? pct(l.margin.marginPct) : '—' }}</td>
               <td class="num">{{ money(l.negotiatedPrice * l.volume, currency) }}</td>
@@ -408,7 +467,7 @@ const unitOf = (i) => i.unit || ''
             </tr>
           </tbody>
         </v-table>
-        <div v-else class="pa-4 text-medium-emphasis text-body-2">Inclua produtos fora da oferta (sem limite de volume; preço mínimo = preço cliente).</div>
+        <div v-else class="pa-4 text-medium-emphasis text-body-2">Inclua produtos fora da oferta (sem limite de volume; o preço parte da lista e desce até o preço cliente menos a sua autonomia).</div>
       </v-card>
 
       <!-- VALIDAÇÕES -->
@@ -420,10 +479,10 @@ const unitOf = (i) => i.unit || ''
       <!-- RODAPÉ DE TOTAIS -->
       <v-footer app color="surface" elevation="8" class="px-6 py-3 zeus-footer">
         <div class="d-flex align-center flex-wrap ga-6 w-100">
-          <div v-if="seesCost"><div class="text-caption text-medium-emphasis">Total lista</div><div class="num">{{ money(totals.list, currency) }}</div></div>
+          <div><div class="text-caption text-medium-emphasis">Total lista</div><div class="num">{{ money(totals.list, currency) }}</div></div>
           <div v-if="seesCost"><div class="text-caption text-medium-emphasis">Total cliente</div><div class="num">{{ money(totals.client, currency) }}</div></div>
           <div><div class="text-caption text-medium-emphasis">Total oferta</div><div class="num">{{ money(totals.offer, currency) }}</div></div>
-          <div v-if="totals.floor !== undefined && totals.floor < totals.offer - 0.005"><div class="text-caption text-medium-emphasis">Piso do seu papel</div><div class="num">{{ money(totals.floor, currency) }}</div></div>
+          <div><div class="text-caption text-medium-emphasis">Piso do seu papel</div><div class="num">{{ money(totals.floor, currency) }}</div></div>
           <div style="width:200px">
             <v-text-field
               :model-value="negotiatedTotal ?? (totals.negotiated ? +totals.negotiated.toFixed(2) : '')" type="number" label="Preço negociado total"
@@ -431,7 +490,7 @@ const unitOf = (i) => i.unit || ''
             />
           </div>
           <div v-if="seesCost"><div class="text-caption text-medium-emphasis">Margem total</div><div class="num">{{ money(totals.marginValue, currency) }} · {{ pct(totals.marginPct) }}</div></div>
-          <div><div class="text-caption text-medium-emphasis">Ajuste total</div><div class="num">{{ money(totals.adjustmentValue, currency) }} · {{ pct(totals.adjustmentPct) }}</div></div>
+          <div><div class="text-caption text-medium-emphasis">Ajuste sobre a lista</div><div class="num">{{ money(totals.adjustmentValue, currency) }} · {{ pct(totals.adjustmentPct) }}</div></div>
           <v-spacer />
           <v-btn color="primary" size="large" prepend-icon="mdi-content-save-outline" :loading="salvando" :disabled="!editavel || !cliente" @click="salvar">Salvar negociação</v-btn>
         </div>
@@ -440,10 +499,13 @@ const unitOf = (i) => i.unit || ''
 
     <v-dialog v-model="ajusteDialog.show" max-width="460">
       <v-card class="pa-4">
-        <v-card-title>Pedir ajuste coletivo</v-card-title>
+        <v-card-title>Pedir exceção</v-card-title>
         <v-card-text>
-          <p class="text-body-2 mb-3">O pedido vai para a alçada (GRV/DN). Aprovado, o percentual entra no preço e a negociação é recalculada.</p>
-          <v-text-field v-model="ajusteDialog.pct" type="number" label="Ajuste solicitado (%)" />
+          <p class="text-body-2 mb-3">
+            O pedido vai para quem está acima de você na hierarquia. Aprovada, a exceção desce o seu piso nesse percentual
+            (abaixo da sua autonomia) e a negociação é recalculada. O teto da matriz continua valendo.
+          </p>
+          <v-text-field v-model="ajusteDialog.pct" type="number" label="Exceção solicitada (%)" />
           <v-textarea v-model="ajusteDialog.justificativa" label="Justificativa" rows="3" variant="outlined" />
         </v-card-text>
         <v-card-actions><v-spacer /><v-btn @click="ajusteDialog.show = false">Cancelar</v-btn><v-btn color="primary" @click="pedirAjuste">Enviar</v-btn></v-card-actions>

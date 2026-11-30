@@ -9,11 +9,11 @@ security:
                 class: App\Entity\User
                 property: email
 
-    # Pricing configura e vê custo/margem; Aprovador decide ajuste coletivo; ambos também negociam.
+    # Pricing configura e vê custo/margem e também negocia. Quem decide EXCEÇÃO não é um papel de
+    # sistema: é a hierarquia comercial da empresa (User::commercialRole, cadeia de alçada).
     role_hierarchy:
-        ROLE_ADMIN: [ROLE_PRICING, ROLE_APROVADOR]
+        ROLE_ADMIN: [ROLE_PRICING]
         ROLE_PRICING: [ROLE_COMERCIAL]
-        ROLE_APROVADOR: [ROLE_COMERCIAL]
 
     firewalls:
         dev:

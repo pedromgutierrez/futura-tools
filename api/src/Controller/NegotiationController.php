@@ -14,10 +14,12 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Negociações (Histórico do Odin) + pedido/decisão de ajuste coletivo à alçada.
+ * Negociações (Histórico do Odin) + pedido/decisão de EXCEÇÃO à alçada (spec v2 §7).
+ *
+ * Exceção: o consultor pede um % adicional abaixo do próprio piso, com justificativa; decide quem
+ * está ACIMA dele na hierarquia comercial da empresa, até o teto de exceção do próprio papel.
  *
  * Salvar recalcula no servidor (o resultado gravado é sempre o do motor, nunca o que a tela mandou).
  */
@@ -49,7 +51,7 @@ class NegotiationController extends ApiController
         return new JsonResponse($this->summary($n) + [
             'request' => $this->calc->requestOf($n),
             'result' => $this->scope->seesCost() || !$result ? $result : NegotiationCalculator::redact($result),
-            'adjustmentRequests' => array_map(fn (CollectiveAdjustmentRequest $r) => $this->adjustment($r),
+            'exceptionRequests' => array_map(fn (CollectiveAdjustmentRequest $r) => $this->exception($r),
                 $this->em->getRepository(CollectiveAdjustmentRequest::class)->findBy(['negotiation' => $n], ['id' => 'DESC'])),
         ]);
     }
@@ -66,12 +68,10 @@ class NegotiationController extends ApiController
             if (!$n->isEditable()) {
                 return new JsonResponse(['erro' => 'Negociação não está em negociação — somente leitura.'], 422);
             }
-            $req['approvedCollectiveAdjustmentPct'] = $n->getApprovedCollectiveAdjustmentPct();
         } else {
             $n = (new Negotiation())->setCompany($company)->setCreatedBy($this->scope->user());
-            $req['approvedCollectiveAdjustmentPct'] = 0;
         }
-        $result = $this->calc->calculate($company, $n->getCreatedBy(), $req);
+        $result = $this->calc->calculate($company, $n->getCreatedBy(), $req, null, $n->getApprovedExceptionPct());
 
         $n->setClient($this->em->find(Client::class, (int) $req['clientId']))
             ->setOffer(!empty($req['offerId']) ? $this->em->find(Offer::class, (int) $req['offerId']) : null)
@@ -79,7 +79,8 @@ class NegotiationController extends ApiController
             ->setSeason($result['context']['season'])->setCulture($result['context']['culture'])
             ->setCurrency($result['context']['priceList']['currency'])
             ->setPayment($result['context']['payment'])->setDueDate(new \DateTimeImmutable($result['context']['dueDate']))
-            ->setMode($result['context']['mode'])
+            ->setChannel($result['context']['channel'])
+            ->setArea(isset($req['area']) && $req['area'] !== '' && $req['area'] !== null ? (float) $req['area'] : null)
             ->setInputs(array_merge(
                 array_map(static fn ($i) => $i + ['kind' => 'OFERTA'], $req['items'] ?? []),
                 array_map(static fn ($i) => $i + ['kind' => 'VT'], $req['transactional'] ?? []),
@@ -116,58 +117,97 @@ class NegotiationController extends ApiController
             return new JsonResponse(['erro' => 'Negociação com oferta inválida não pode ser duplicada.'], 422);
         }
         $req = $this->calc->requestOf($o);
-        $req['items'] = array_map(static fn ($i) => ['slot' => $i['slot']], $req['items']);
+        $req['items'] = array_map(static fn ($i) => ['code' => $i['code']], $req['items']);
         unset($req['negotiatedTotal']);
         return new JsonResponse(['request' => $req]);
     }
 
-    /** Consultor pede ajuste coletivo (%) à alçada — substitui a senha diária da planilha. */
-    #[Route('/api/negotiations/{id}/ajuste-coletivo', name: 'negotiation_adjustment', methods: ['POST'])]
-    public function requestAdjustment(int $id, Request $request): JsonResponse
+    /** Consultor pede EXCEÇÃO (%) à alçada — substitui a senha diária da planilha. */
+    #[Route('/api/negotiations/{id}/excecao', name: 'negotiation_exception', methods: ['POST'])]
+    public function requestException(int $id, Request $request): JsonResponse
     {
-        $n = $this->owned($this->em->find(Negotiation::class, $id), $this->company($request));
+        $company = $this->company($request);
+        $n = $this->owned($this->em->find(Negotiation::class, $id), $company);
         $p = $this->body($request);
-        if (!$n->isEditable() || $n->getMode() !== 'COLETIVO') {
-            return new JsonResponse(['erro' => 'Ajuste coletivo só para negociação em aberto no modo coletivo.'], 422);
+        if (!$n->isEditable()) {
+            return new JsonResponse(['erro' => 'Exceção só para negociação em aberto.'], 422);
+        }
+        if ($n->getOffer()?->isNoExtraAutonomy()) {
+            return new JsonResponse(['erro' => 'Esta oferta não admite autonomia adicional nem exceção.'], 422);
+        }
+        $pct = (float) ($p['pct'] ?? 0);
+        if ($pct <= 0 || !trim((string) ($p['justificativa'] ?? ''))) {
+            return new JsonResponse(['erro' => 'Informe o % pedido e a justificativa.'], 422);
+        }
+        $cfg = $company->settings();
+        $myLevel = $cfg->roleLevel($this->scope->user()->getCommercialRole());
+        if ($myLevel >= \count($cfg->roleChain()) - 1) {
+            return new JsonResponse(['erro' => 'Não há nível acima do seu na hierarquia para aprovar.'], 422);
         }
         $r = (new CollectiveAdjustmentRequest())->setNegotiation($n)->setRequestedBy($this->scope->user())
-            ->setRequestedPct((float) ($p['pct'] ?? 0))->setJustification($p['justificativa'] ?? null);
+            ->setRequestedPct($pct)->setJustification($p['justificativa']);
         $n->setStatus(Negotiation::STATUS_AGUARDANDO_AJUSTE);
         $this->em->persist($r);
         $this->em->flush();
         return new JsonResponse(['id' => $r->getId()], 201);
     }
 
-    #[Route('/api/ajustes', name: 'adjustments', methods: ['GET'])]
-    #[IsGranted('ROLE_APROVADOR')]
-    public function adjustments(Request $request): JsonResponse
+    /** Pedidos de exceção que o usuário pode decidir (de quem está abaixo dele na hierarquia). */
+    #[Route('/api/excecoes', name: 'exceptions', methods: ['GET'])]
+    public function exceptions(Request $request): JsonResponse
     {
         $company = $this->company($request);
         $rows = $this->em->createQuery(
             'SELECT r FROM App\Entity\CollectiveAdjustmentRequest r JOIN r.negotiation n WHERE n.company = :c AND r.status = :s ORDER BY r.id DESC')
             ->setParameter('c', $company)->setParameter('s', $request->query->get('status', CollectiveAdjustmentRequest::STATUS_PENDENTE))
             ->getResult();
-        return new JsonResponse(array_map(fn ($r) => $this->adjustment($r) + ['negotiation' => $this->summary($r->getNegotiation())], $rows));
+        $rows = array_values(array_filter($rows, fn (CollectiveAdjustmentRequest $r) => $this->canDecide($r, $company)));
+        return new JsonResponse(array_map(fn ($r) => $this->exception($r, $company) + ['negotiation' => $this->summary($r->getNegotiation())], $rows));
     }
 
     /** Body: {aprovar: bool, pct?: number, motivo?: string}. Aprovado vale no recálculo seguinte. */
-    #[Route('/api/ajustes/{id}/decidir', name: 'adjustment_decide', methods: ['POST'])]
-    #[IsGranted('ROLE_APROVADOR')]
+    #[Route('/api/excecoes/{id}/decidir', name: 'exception_decide', methods: ['POST'])]
     public function decide(int $id, Request $request): JsonResponse
     {
         $company = $this->company($request);
         $r = $this->em->find(CollectiveAdjustmentRequest::class, $id);
         $this->owned($r?->getNegotiation(), $company);
+        if (!$this->canDecide($r, $company)) {
+            return new JsonResponse(['erro' => 'Só quem está acima do solicitante na hierarquia pode decidir esta exceção.'], 403);
+        }
         $p = $this->body($request);
-        $r->decide($this->scope->user(), (bool) ($p['aprovar'] ?? false), isset($p['pct']) ? (float) $p['pct'] : null, $p['motivo'] ?? null);
+        $approve = (bool) ($p['aprovar'] ?? false);
+        $pct = isset($p['pct']) && $p['pct'] !== '' ? (float) $p['pct'] : $r->getRequestedPct();
+        $cap = $this->decisionCap($company);
+        if ($approve && $pct > $cap + 1e-9) {
+            return new JsonResponse(['erro' => sprintf('Acima do seu teto de exceção (%.2f%%). Aprove até o teto ou deixe para um nível acima.', $cap)], 422);
+        }
+        $r->decide($this->scope->user(), $approve, $pct, $p['motivo'] ?? null);
         $n = $r->getNegotiation();
         if ($r->getStatus() === CollectiveAdjustmentRequest::STATUS_APROVADO) {
-            $n->setApprovedCollectiveAdjustmentPct((float) $r->getApprovedPct());
+            $n->setApprovedExceptionPct((float) $r->getApprovedPct());
         }
         $n->setStatus(Negotiation::STATUS_EM_NEGOCIACAO);
         $n->setResult($this->calc->recalculate($n));
         $this->em->flush();
-        return new JsonResponse($this->adjustment($r));
+        return new JsonResponse($this->exception($r, $company));
+    }
+
+    /** Admin do hub decide qualquer uma; senão, só quem está acima do solicitante na cadeia. */
+    private function canDecide(CollectiveAdjustmentRequest $r, \App\Entity\Company $company): bool
+    {
+        if ($this->isGranted('ROLE_ADMIN')) {
+            return true;
+        }
+        $cfg = $company->settings();
+        $me = $cfg->roleLevel($this->scope->user()->getCommercialRole());
+        return $me >= 0 && $me > $cfg->roleLevel($r->getRequestedBy()?->getCommercialRole())
+            && $r->getRequestedBy()?->getId() !== $this->scope->user()->getId();
+    }
+
+    private function decisionCap(\App\Entity\Company $company): float
+    {
+        return $this->isGranted('ROLE_ADMIN') ? INF : $company->settings()->exceptionCapPct($this->scope->user()->getCommercialRole());
     }
 
     private function summary(Negotiation $n): array
@@ -180,16 +220,20 @@ class NegotiationController extends ApiController
             'kind' => $n->kind(), 'offer' => $n->getOffer()?->getName(),
             'payment' => $n->getPayment(), 'currency' => $n->getCurrency(), 'dueDate' => self::d($n->getDueDate()),
             'negotiatedTotal' => $t['negotiated'] ?? null,
+            'approvedExceptionPct' => $n->getApprovedExceptionPct(),
             'status' => $n->getStatus(),
             'createdBy' => $n->getCreatedBy()?->getName() ?? $n->getCreatedBy()?->getEmail(),
             'createdAt' => $n->getDateOfCreation()?->format(\DateTimeInterface::ATOM),
         ];
     }
 
-    private function adjustment(CollectiveAdjustmentRequest $r): array
+    private function exception(CollectiveAdjustmentRequest $r, ?\App\Entity\Company $company = null): array
     {
+        $cfg = $company?->settings();
         return [
             'id' => $r->getId(), 'requestedPct' => $r->getRequestedPct(), 'approvedPct' => $r->getApprovedPct(),
+            'requestedByRole' => $cfg?->roleName($r->getRequestedBy()?->getCommercialRole()),
+            'myCapPct' => $company && is_finite($this->decisionCap($company)) ? $this->decisionCap($company) : null,
             'status' => $r->getStatus(), 'justification' => $r->getJustification(), 'decisionReason' => $r->getDecisionReason(),
             'requestedBy' => $r->getRequestedBy()?->getEmail(), 'decidedBy' => $r->getDecidedBy()?->getEmail(),
             'decidedAt' => $r->getDecidedAt()?->format(\DateTimeInterface::ATOM),

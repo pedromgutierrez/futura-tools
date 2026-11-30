@@ -44,7 +44,7 @@ class MatrixController extends ApiController
         ], $rows));
     }
 
-    /** Body: {season, segment, productClass, validFrom, maxAdjustmentPct, …, amiPct{…}, cashDiscountPct}. */
+    /** Body: {season, segment, productClass, channel?, validFrom, startAdjustmentPct, maxAdjustmentPct, roleAutonomyPct{…}, cashBenefitPct?}. */
     #[Route('/api/matrix', name: 'matrix_add', methods: ['POST'])]
     #[IsGranted('ROLE_PRICING')]
     public function add(Request $request): JsonResponse
@@ -56,7 +56,7 @@ class MatrixController extends ApiController
                 return new JsonResponse(['erro' => "Campo obrigatório: {$k}"], 422);
             }
         }
-        $e = $this->service->adicionar($company, $this->scope->user(), $p['season'], $p['segment'], $p['productClass'], new \DateTimeImmutable($p['validFrom']), $p);
+        $e = $this->service->adicionar($company, $this->scope->user(), $p['season'], $p['segment'], $p['productClass'], new \DateTimeImmutable($p['validFrom']), $p, $p['channel'] ?? null);
         return new JsonResponse(['id' => $e->getId()], 201);
     }
 

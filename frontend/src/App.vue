@@ -15,7 +15,8 @@ const nav = computed(() => [
   { name: 'historico', label: 'Histórico', icon: 'mdi-history' },
   { name: 'ofertas', label: 'Ofertas', icon: 'mdi-package-variant-closed' },
   ...(auth.isPricing ? [{ name: 'matriz', label: 'Matriz', icon: 'mdi-table-cog' }] : []),
-  ...(auth.isAprovador ? [{ name: 'ajustes', label: 'Ajustes', icon: 'mdi-check-decagram-outline' }] : []),
+  ...(auth.decidesExceptions ? [{ name: 'excecoes', label: 'Exceções', icon: 'mdi-check-decagram-outline' }] : []),
+  ...(auth.isPricing ? [{ name: 'configuracao', label: 'Configuração', icon: 'mdi-cog-outline' }] : []),
 ])
 
 function logout() {
@@ -51,7 +52,7 @@ function logout() {
         </div>
 
         <v-spacer />
-        <span class="text-caption text-medium-emphasis mr-2 d-none d-sm-inline">{{ auth.email }}</span>
+        <span class="text-caption text-medium-emphasis mr-2 d-none d-sm-inline">{{ auth.email }}<template v-if="auth.roleName"> · {{ auth.roleName }}</template></span>
         <v-btn icon="mdi-logout" variant="text" color="lightText" @click="logout" />
 
         <v-menu>

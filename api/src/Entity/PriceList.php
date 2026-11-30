@@ -60,6 +60,10 @@ class PriceList
     private array $paymentModalities = [];
 
     /** @var Collection<int, PriceListItem> */
+    /** Canais de venda em que a lista vale (vazio = todos). */
+    #[ORM\Column(type: Types::JSON)]
+    private array $channels = [];
+
     #[ORM\OneToMany(targetEntity: PriceListItem::class, mappedBy: 'priceList', cascade: ['persist'], orphanRemoval: true)]
     private Collection $items;
 
@@ -82,6 +86,9 @@ class PriceList
     public function setValidFrom(?\DateTimeImmutable $v): static { $this->validFrom = $v; return $this; }
     public function getValidTo(): ?\DateTimeImmutable { return $this->validTo; }
     public function setValidTo(?\DateTimeImmutable $v): static { $this->validTo = $v; return $this; }
+    public function getChannels(): array { return $this->channels; }
+    public function setChannels(array $v): static { $this->channels = array_values($v); return $this; }
+    public function allowsChannel(?string $channel): bool { return !$this->channels || $channel === null || \in_array($channel, $this->channels, true); }
     public function getPaymentModalities(): array { return $this->paymentModalities; }
     public function setPaymentModalities(array $v): static { $this->paymentModalities = array_values($v); return $this; }
 

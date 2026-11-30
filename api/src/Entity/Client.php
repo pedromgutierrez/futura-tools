@@ -52,6 +52,10 @@ class Client
     #[ORM\Column(length: 8)]
     private string $segmentSource = self::SEGMENT_SOURCE_MANUAL;
 
+    /** Canal de venda padrão do cliente (CompanySettings::channelCodes()). */
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $channel = null;
+
     /** Consultor responsável pela carteira. */
     #[ORM\ManyToOne]
     private ?User $owner = null;
@@ -75,6 +79,8 @@ class Client
     }
 
     public function getId(): ?int { return $this->id; }
+    public function getChannel(): ?string { return $this->channel; }
+    public function setChannel(?string $v): static { $this->channel = $v; return $this; }
     public function getCompany(): ?Company { return $this->company; }
     public function setCompany(Company $v): static { $this->company = $v; return $this; }
     public function getName(): ?string { return $this->name; }
