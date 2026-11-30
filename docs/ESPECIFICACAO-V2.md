@@ -69,7 +69,7 @@ Preço negociado: começa no PREÇO DE LISTA; o consultor pode descer até o pis
 ## 4. Matriz cliente × produto (C)
 
 - Célula = (empresa, safra, segmento, classe [, canal **[confirmar]**]).
-- Campos: **ajuste de partida %** (aplicado no preço cliente), **ajuste máximo %** **[confirmar o uso, §13]**, **autonomia por papel %** (§7) e, se a empresa usar, **benefício à vista %** (§8).
+- Campos: **ajuste de partida %** (aplicado no preço cliente), **ajuste máximo %** — teto do desconto total sobre a lista (hipótese 2, já implementada; **[confirmar com o Rodrigo, §13]**), **autonomia por papel %** (§7) e, se a empresa usar, **benefício à vista %** (§8).
 - Nenhuma linha é editada. Uma nova versão encerra a anterior em D-1. Status: Ativa, Inativa, Programada, Cancelada.
 
 ## 5. Oferta estruturada
@@ -191,6 +191,6 @@ Margem = preço negociado **trazido à data-base** − custo gerencial na data-b
 ## 13. Pendências com o Rodrigo
 
 1. **Exemplo real do Odin** (parâmetros de uma oferta + volumes + preços gerados) para confirmar a fórmula (§5.3) e o gatilho.
-2. **Uso do "ajuste máximo" da célula.** Hipótese: piso de desconto fora da oferta, como o "preço mínimo" da planilha. A autonomia e a exceção nunca descem abaixo de lista × (1 − ajuste máximo).
+2. **Uso do "ajuste máximo" da célula.** Implementada a hipótese 2: é o **teto do desconto total** sobre a lista. Preço oferta, piso da autonomia e venda transacional nunca ficam abaixo de lista × (1 − ajuste máximo); o motor trava no teto e sinaliza (`cappedByMatrixMax`). Configurável por empresa (`capTotalDiscountAtMatrixMax`, ligado por padrão); a exceção aprovada (ajuste coletivo) também respeita o teto até o Rodrigo dizer o contrário. Evidência: no vídeo do Odin o Verdavis VIP fica exatamente 10% abaixo da lista. Falta o Rodrigo confirmar.
 3. **Canal na matriz:** o canal muda o ajuste da célula ou só a lista de preços?
 4. **Fertilizantes fora da margem:** só na VT ou sempre?

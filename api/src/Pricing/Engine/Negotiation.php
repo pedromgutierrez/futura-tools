@@ -90,7 +90,9 @@ final class Negotiation
             'clientPrice' => $cp['clientPrice'],
             'offerPrice' => $cp['clientPrice'],
             'negotiatedPrice' => $cp['clientPrice'],
-            'floorPrice' => ClientProductMatrix::roleFloor($cp['clientPrice'], $m, $ctx['user']),
+            'floorPrice' => empty($ctx['capTotalDiscountAtMatrixMax'])
+                ? ClientProductMatrix::roleFloor($cp['clientPrice'], $m, $ctx['user'])
+                : max(ClientProductMatrix::roleFloor($cp['clientPrice'], $m, $ctx['user']), ClientProductMatrix::totalDiscountCapPrice($list, $m)),
             'managementCost' => $product['managementCost'] ?? null,
         ];
     }

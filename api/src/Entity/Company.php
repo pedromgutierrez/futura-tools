@@ -37,6 +37,13 @@ class Company
     #[ORM\Column(length: 8)]
     private string $defaultCurrency = 'BRL';
 
+    /**
+     * O "ajuste máximo" da matriz é TETO do desconto total sobre a lista (cliente + oferta +
+     * autonomia) — hipótese 2 da especificação v2. Desligar reproduz a planilha legada.
+     */
+    #[ORM\Column]
+    private bool $capTotalDiscountAtMatrixMax = true;
+
     public function getId(): ?int { return $this->id; }
     public function getName(): ?string { return $this->name; }
     public function setName(string $v): static { $this->name = $v; return $this; }
@@ -46,6 +53,8 @@ class Company
     public function setDocument(?string $v): static { $this->document = $v; return $this; }
     public function getDefaultCurrency(): string { return $this->defaultCurrency; }
     public function setDefaultCurrency(string $v): static { $this->defaultCurrency = $v; return $this; }
+    public function isCapTotalDiscountAtMatrixMax(): bool { return $this->capTotalDiscountAtMatrixMax; }
+    public function setCapTotalDiscountAtMatrixMax(bool $v): static { $this->capTotalDiscountAtMatrixMax = $v; return $this; }
 
     public function __toString(): string { return (string) $this->name; }
 }

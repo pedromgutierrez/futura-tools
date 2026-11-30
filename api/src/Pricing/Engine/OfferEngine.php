@@ -22,6 +22,8 @@ namespace App\Pricing\Engine;
  *  7. preço oferta = max(preço calculado × (1 − desconto), piso absoluto)
  *  8. piso do papel = preço oferta × Π (1 − ajuste adicional do papel), em cascata
  *     RTV → GRV → DN até o papel do usuário (Odin V2); é o limite do preço negociado
+ *  9. TETO DO DESCONTO TOTAL (contexto `capTotalDiscountAtMatrixMax`): preço oferta e piso do
+ *     papel nunca abaixo de lista × (1 − ajuste máximo da célula). Desligado = planilha legada.
  *
  * Decisões de regra do Rodrigo (04/11/2026) — docs/historico/ESPECIFICACAO-v0.1.md §7.
  *
@@ -231,6 +233,16 @@ final class OfferEngine
             $discounted = $cp['calculatedUnitPrice'] * (1 - $discount / 100);
             $offerPrice = $discounted < (float) $product['floorPrice'] ? (float) $product['floorPrice'] : $discounted;
             $roleFloor = ClientProductMatrix::roleFloor($offerPrice, $m, $ctx['user']);
+            $capPrice = null;
+            $capped = false;
+            if (!empty($ctx['capTotalDiscountAtMatrixMax'])) {
+                $capPrice = ClientProductMatrix::totalDiscountCapPrice($listAtDue, $m);
+                if ($offerPrice < $capPrice) {
+                    $offerPrice = $capPrice;
+                    $capped = true;
+                }
+                $roleFloor = max($roleFloor, $capPrice);
+            }
             $basePrice = $mode === ClientProductMatrix::INDIVIDUAL ? $cp['clientPrice'] : $cp['initialCollectivePrice'];
             $without = $basePrice * $r['volumeFinal'];
             $with = $offerPrice * $r['volumeFinal'];
@@ -248,6 +260,10 @@ final class OfferEngine
                 'offerDiscountPct' => $discount,
                 'offerPrice' => $offerPrice,
                 'roleFloorPrice' => $roleFloor,
+                'totalDiscountCapPrice' => $capPrice,
+                'cappedByMatrixMax' => $capped,
+                // desconto de oferta efetivamente aplicado (pode ser menor que o nominal quando o teto atua)
+                'effectiveOfferDiscountPct' => $cp['calculatedUnitPrice'] > 0 ? 100 * (1 - $offerPrice / $cp['calculatedUnitPrice']) : 0.0,
                 'totalWithoutOffer' => $without,
                 'totalWithOffer' => $with,
                 'offerSavings' => $without - $with,

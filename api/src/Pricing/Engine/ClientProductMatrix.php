@@ -41,6 +41,19 @@ final class ClientProductMatrix
     }
 
     /**
+     * TETO DO DESCONTO TOTAL (hipótese 2 da especificação v2, §4): o "ajuste máximo" da célula
+     * segmento × classe limita quanto o preço pode cair abaixo da lista somando TODOS os descontos
+     * (segmento, oferta e autonomia). Evidência: no Odin em produção o Verdavis de um cliente VIP
+     * parou exatamente 10% abaixo da lista mesmo com o cliente acima do objetivo.
+     *
+     * @param array<string, mixed> $m
+     */
+    public static function totalDiscountCapPrice(float $listAtDue, array $m): float
+    {
+        return $listAtDue * (1 - (float) $m['maxAdjustmentPct'] / 100);
+    }
+
+    /**
      * Cadeia do ajuste adicional por papel (Odin V2): cada nível concede um % SOBRE o preço já
      * descontado pelo nível anterior. Distribuidor não está na cadeia comercial — só o próprio %.
      */

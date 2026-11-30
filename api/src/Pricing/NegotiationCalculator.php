@@ -101,6 +101,7 @@ final class NegotiationCalculator
             'financial' => $term->toEngine(),
             'areaByCultureGroup' => $areas,
             'approvedCollectiveAdjustmentPct' => (float) ($req['approvedCollectiveAdjustmentPct'] ?? 0),
+            'capTotalDiscountAtMatrixMax' => $company->isCapTotalDiscountAtMatrixMax(),
         ];
 
         // ── Linhas da oferta
