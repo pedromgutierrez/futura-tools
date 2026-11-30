@@ -1,0 +1,14 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Repassa o header Authorization pro PHP (Apache não passa por padrão) — sem isso o
+    # lexik JWT não acha o "Bearer ..." e responde "JWT Token not found".
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Serve arquivos existentes (assets) diretamente.
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Tudo o mais cai no front controller do Symfony.
+    RewriteRule ^ index.php [L]
+</IfModule>

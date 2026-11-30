@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Entity;
+
+use App\Entity\Trait\ValidTimestamps;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Cliente (produtor/BP) de uma empresa. O SEGMENTO vem do CRM — índice de área plantada ponderada
+ * por cultura (App\Pricing\Engine\Segmentation) — ou é informado à mão ("esse cara é um C4").
+ * Sem área por cultura na safra, o cliente não é segmentado (regra do Odin).
+ */
+#[ORM\Entity]
+#[ORM\HasLifecycleCallbacks]
+#[ORM\Index(name: 'idx_client_name', columns: ['company_id', 'name'])]
+class Client
+{
+    use ValidTimestamps;
+
+    public const SEGMENT_SOURCE_MANUAL = 'MANUAL';
+    public const SEGMENT_SOURCE_CRM = 'CRM';
+
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false)]
+    private ?Company $company = null;
+
+    #[ORM\Column(length: 160)]
+    private ?string $name = null;
+
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $document = null;
+
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $erpCode = null;
+
+    #[ORM\Column(length: 96, nullable: true)]
+    private ?string $regional = null;
+
+    #[ORM\Column(length: 2, nullable: true)]
+    private ?string $state = null;
+
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $segment = null;
+
+    #[ORM\Column(length: 8)]
+    private string $segmentSource = self::SEGMENT_SOURCE_MANUAL;
+
+    /** Consultor responsável pela carteira. */
+    #[ORM\ManyToOne]
+    private ?User $owner = null;
+
+    /** @var Collection<int, ClientCropArea> */
+    #[ORM\OneToMany(targetEntity: ClientCropArea::class, mappedBy: 'client', cascade: ['persist'], orphanRemoval: true)]
+    private Collection $cropAreas;
+
+    public function __construct() { $this->cropAreas = new ArrayCollection(); }
+
+    /** @return array<string, float> área (ha) por cultura na safra */
+    public function areaByCulture(string $season): array
+    {
+        $out = [];
+        foreach ($this->cropAreas as $a) {
+            if ($a->getSeason() === $season) {
+                $out[$a->getCulture()] = ($out[$a->getCulture()] ?? 0) + $a->getAreaHa();
+            }
+        }
+        return $out;
+    }
+
+    public function getId(): ?int { return $this->id; }
+    public function getCompany(): ?Company { return $this->company; }
+    public function setCompany(Company $v): static { $this->company = $v; return $this; }
+    public function getName(): ?string { return $this->name; }
+    public function setName(string $v): static { $this->name = $v; return $this; }
+    public function getDocument(): ?string { return $this->document; }
+    public function setDocument(?string $v): static { $this->document = $v; return $this; }
+    public function getErpCode(): ?string { return $this->erpCode; }
+    public function setErpCode(?string $v): static { $this->erpCode = $v; return $this; }
+    public function getRegional(): ?string { return $this->regional; }
+    public function setRegional(?string $v): static { $this->regional = $v; return $this; }
+    public function getState(): ?string { return $this->state; }
+    public function setState(?string $v): static { $this->state = $v; return $this; }
+    public function getSegment(): ?string { return $this->segment; }
+    public function setSegment(?string $v, string $source = self::SEGMENT_SOURCE_MANUAL): static { $this->segment = $v; $this->segmentSource = $source; return $this; }
+    public function getSegmentSource(): string { return $this->segmentSource; }
+    public function getOwner(): ?User { return $this->owner; }
+    public function setOwner(?User $v): static { $this->owner = $v; return $this; }
+
+    /** @return Collection<int, ClientCropArea> */
+    public function getCropAreas(): Collection { return $this->cropAreas; }
+    public function addCropArea(ClientCropArea $a): static
+    {
+        if (!$this->cropAreas->contains($a)) {
+            $this->cropAreas->add($a);
+            $a->setClient($this);
+        }
+        return $this;
+    }
+
+    public function __toString(): string { return (string) $this->name; }
+}

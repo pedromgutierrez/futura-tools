@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Controller;
+
+use App\Entity\Client;
+use App\Entity\FinancialTerm;
+use App\Entity\Offer;
+use App\Entity\PriceList;
+use App\Pricing\NegotiationCalculator;
+use App\Security\CurrentCompany;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Simulador de vendas — o coração da tela de Negociação. Cada edição do consultor (volume,
+ * vencimento, modalidade, total negociado) chama /simulate e a tela redesenha com o resultado.
+ * Nada é gravado aqui; salvar é em /api/negotiations.
+ */
+class PricingController extends ApiController
+{
+    public function __construct(
+        CurrentCompany $scope,
+        private readonly NegotiationCalculator $calc,
+        private readonly EntityManagerInterface $em,
+    ) {
+        parent::__construct($scope);
+    }
+
+    #[Route('/api/pricing/simulate', name: 'pricing_simulate', methods: ['POST'])]
+    public function simulate(Request $request): JsonResponse
+    {
+        $company = $this->company($request);
+        $result = $this->calc->calculate($company, $this->scope->user(), $this->body($request));
+        return new JsonResponse($this->scope->seesCost() ? $result : NegotiationCalculator::redact($result));
+    }
+
+    /**
+     * Dados da tela "Configuração de manejo" para um cliente: safras/culturas com área, ofertas
+     * disponíveis (só regional e modalidade compatíveis), listas de preço vigentes e vencimentos.
+     */
+    #[Route('/api/pricing/manejo/{clientId}', name: 'pricing_manejo', methods: ['GET'])]
+    public function manejo(int $clientId, Request $request): JsonResponse
+    {
+        $company = $this->company($request);
+        /** @var Client $client */
+        $client = $this->owned($this->em->find(Client::class, $clientId), $company);
+        $today = new \DateTimeImmutable('today');
+
+        $areas = [];
+        foreach ($client->getCropAreas() as $a) {
+            $areas[$a->getSeason()][$a->getCulture()] = ($areas[$a->getSeason()][$a->getCulture()] ?? 0) + $a->getAreaHa();
+        }
+        $offers = [];
+        foreach ($this->em->getRepository(Offer::class)->findBy(['company' => $company, 'status' => Offer::STATUS_ATIVA, 'valid' => true]) as $o) {
+            if (!$o->isAvailableOn($today)) {
+                continue;
+            }
+            $regionalOk = !$o->getRegionals() || !$client->getRegional() || \in_array($client->getRegional(), $o->getRegionals(), true);
+            $offers[] = [
+                'id' => $o->getId(), 'name' => $o->getName(), 'season' => $o->getSeason(), 'culture' => $o->getCulture(),
+                'validTo' => self::d($o->getValidTo()), 'paymentModalities' => $o->getPaymentModalities(),
+                'priceListId' => $o->getPriceList()?->getId(),
+                'enabled' => $regionalOk,
+                'disabledReason' => $regionalOk ? null : 'Oferta não configurada para a regional do cliente',
+            ];
+        }
+        $lists = array_values(array_map(static fn (PriceList $l) => [
+            'id' => $l->getId(), 'name' => $l->getName(), 'kind' => $l->getKind(), 'season' => $l->getSeason(),
+            'currency' => $l->getCurrency(), 'paymentModalities' => $l->getPaymentModalities(),
+        ], array_filter(
+            $this->em->getRepository(PriceList::class)->findBy(['company' => $company, 'valid' => true]),
+            static fn (PriceList $l) => $l->isAvailableOn($today),
+        )));
+        $terms = array_map(static fn (FinancialTerm $t) => [
+            'season' => $t->getSeason(), 'culture' => $t->getCulture(), 'currency' => $t->getCurrency(),
+            'interestStartDate' => self::d($t->getInterestStartDate()), 'maxDueDate' => self::d($t->getMaxDueDate()),
+            'monthlyInterestPct' => $t->getMonthlyInterestPct(),
+        ], $this->em->getRepository(FinancialTerm::class)->findBy(['company' => $company, 'valid' => true]));
+
+        return new JsonResponse([
+            'client' => ['id' => $client->getId(), 'name' => $client->getName(), 'segment' => $client->getSegment(),
+                'segmentSource' => $client->getSegmentSource(), 'regional' => $client->getRegional(), 'state' => $client->getState()],
+            'areas' => $areas,
+            'offers' => $offers,
+            'priceLists' => $lists,
+            'financialTerms' => $terms,
+            'seesCost' => $this->scope->seesCost(),
+        ]);
+    }
+}

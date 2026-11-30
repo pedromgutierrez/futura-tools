@@ -1,0 +1,64 @@
+# A versão do servidor vem do AMBIENTE, e não fixa aqui, porque os ambientes divergem: local é
+# MySQL 8.4 e o servidor de homologação é MariaDB 10.11. Com o valor errado o Doctrine escolhe a
+# plataforma errada e passa a comparar o schema com as regras do outro banco — o MariaDB devolve o
+# default de coluna nullable como a string 'NULL', que o comparador de MySQL lê como diferença real.
+# O sintoma é traiçoeiro: `schema:update --dump-sql` acusa dezenas de ALTER que nunca somem, e as
+# migrations travam em "metadata storage is not up to date" mesmo depois do sync.
+parameters:
+    app.db_server_version: '8.4'   # usado quando DATABASE_SERVER_VERSION não está no .env
+
+doctrine:
+    dbal:
+        url: '%env(resolve:DATABASE_URL)%'
+        driver: 'pdo_mysql'
+        server_version: '%env(default:app.db_server_version:DATABASE_SERVER_VERSION)%'
+        charset: utf8mb4
+        # Mesmo fuso do PHP (Kernel::FUSO_DE_NEGOCIO) em cada conexão: sem isto o NOW() do banco
+        # segue o relógio do sistema (UTC no servidor) e o PHP segue outro. Offset fixo porque o
+        # MariaDB do servidor não tem as tabelas de fuso carregadas; o Brasil não tem horário de
+        # verão desde 2019. 1002 = PDO::MYSQL_ATTR_INIT_COMMAND.
+        options:
+            1002: "SET time_zone = '-03:00'"
+    orm:
+        auto_generate_proxy_classes: true
+        enable_lazy_ghost_objects: true
+        report_fields_where_declared: true
+        validate_xml_mapping: true
+        naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+        identity_generation_preferences:
+            Doctrine\DBAL\Platforms\PostgreSQLPlatform: identity
+        auto_mapping: true
+        mappings:
+            App:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Entity'
+                prefix: 'App\Entity'
+                alias: App
+        controller_resolver:
+            auto_mapping: false
+
+when@test:
+    doctrine:
+        dbal:
+            dbname_suffix: '_test%env(default::TEST_TOKEN)%'
+
+when@prod:
+    doctrine:
+        orm:
+            auto_generate_proxy_classes: false
+            proxy_dir: '%kernel.build_dir%/doctrine/orm/Proxies'
+            query_cache_driver:
+                type: pool
+                pool: doctrine.system_cache_pool
+            result_cache_driver:
+                type: pool
+                pool: doctrine.result_cache_pool
+
+    framework:
+        cache:
+            pools:
+                doctrine.result_cache_pool:
+                    adapter: cache.app
+                doctrine.system_cache_pool:
+                    adapter: cache.system

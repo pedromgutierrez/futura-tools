@@ -1,0 +1,14 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+    http_method_override: false
+    handle_all_throwables: true
+
+    # A API é stateless (firewall ^/api com JWT) e não usa sessão.
+    session: false
+
+    php_errors:
+        log: true
+
+when@test:
+    framework:
+        test: true

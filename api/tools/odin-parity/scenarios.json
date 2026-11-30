@@ -1,0 +1,1248 @@
+[
+ {
+  "name": "base",
+  "set": [],
+  "dump": [
+   [
+    "Oferta",
+    "A1:FZ340"
+   ],
+   [
+    "SetUp Oferta",
+    "A1:ED262"
+   ],
+   [
+    "SetUp P&O",
+    "A1:R101"
+   ],
+   [
+    "Fonte Geral",
+    "A1040:CH1112"
+   ],
+   [
+    "Info Negociacao",
+    "A1:R25"
+   ],
+   [
+    "SetUp Geral",
+    "A1:L30"
+   ]
+  ]
+ },
+ {
+  "name": "abaixo_objetivo",
+  "set": [
+   [
+    "SetUp P&O",
+    "N2",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O2",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P2",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N3",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O3",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P3",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N4",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O4",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P4",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N5",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O5",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P5",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N6",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O6",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P6",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N7",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O7",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P7",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N8",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O8",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P8",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N9",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O9",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P9",
+    15
+   ],
+   [
+    "Oferta",
+    "I100",
+    50000
+   ],
+   [
+    "Oferta",
+    "I116",
+    20000
+   ],
+   [
+    "Oferta",
+    "I132",
+    3000
+   ],
+   [
+    "Oferta",
+    "I134",
+    137
+   ]
+  ],
+  "dump": [
+   [
+    "Oferta",
+    "A1:FZ340"
+   ],
+   [
+    "SetUp Oferta",
+    "A1:ED262"
+   ],
+   [
+    "SetUp P&O",
+    "A1:R101"
+   ],
+   [
+    "Fonte Geral",
+    "A1040:CH1112"
+   ],
+   [
+    "Info Negociacao",
+    "A1:R25"
+   ],
+   [
+    "SetUp Geral",
+    "A1:L30"
+   ]
+  ]
+ },
+ {
+  "name": "catalisadores",
+  "set": [
+   [
+    "SetUp P&O",
+    "N2",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O2",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P2",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N3",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O3",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P3",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N4",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O4",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P4",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N5",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O5",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P5",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N6",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O6",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P6",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N7",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O7",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P7",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N8",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O8",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P8",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N9",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O9",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P9",
+    15
+   ],
+   [
+    "Oferta",
+    "I100",
+    50000
+   ],
+   [
+    "Oferta",
+    "I116",
+    20000
+   ],
+   [
+    "Oferta",
+    "I132",
+    3000
+   ],
+   [
+    "Oferta",
+    "I134",
+    137
+   ],
+   [
+    "SetUp Oferta",
+    "AY67",
+    50
+   ],
+   [
+    "SetUp Oferta",
+    "BJ67",
+    30
+   ],
+   [
+    "SetUp Oferta",
+    "AS80",
+    40
+   ],
+   [
+    "SetUp Oferta",
+    "N93",
+    50
+   ],
+   [
+    "SetUp Oferta",
+    "BM93",
+    60
+   ],
+   [
+    "SetUp Oferta",
+    "O106",
+    25
+   ],
+   [
+    "SetUp Oferta",
+    "P106",
+    20
+   ]
+  ],
+  "dump": [
+   [
+    "Oferta",
+    "A1:FZ340"
+   ],
+   [
+    "SetUp Oferta",
+    "A1:ED262"
+   ],
+   [
+    "SetUp P&O",
+    "A1:R101"
+   ],
+   [
+    "Fonte Geral",
+    "A1040:CH1112"
+   ],
+   [
+    "Info Negociacao",
+    "A1:R25"
+   ],
+   [
+    "SetUp Geral",
+    "A1:L30"
+   ]
+  ]
+ },
+ {
+  "name": "individual_C3_RTV",
+  "set": [
+   [
+    "SetUp P&O",
+    "N2",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O2",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P2",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N3",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O3",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P3",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N4",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O4",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P4",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N5",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O5",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P5",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N6",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O6",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P6",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N7",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O7",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P7",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N8",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O8",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P8",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N9",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O9",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P9",
+    15
+   ],
+   [
+    "Oferta",
+    "I100",
+    50000
+   ],
+   [
+    "Oferta",
+    "I116",
+    20000
+   ],
+   [
+    "Oferta",
+    "I132",
+    3000
+   ],
+   [
+    "Oferta",
+    "I134",
+    137
+   ],
+   [
+    "SetUp Oferta",
+    "AY67",
+    50
+   ],
+   [
+    "SetUp Oferta",
+    "BJ67",
+    30
+   ],
+   [
+    "SetUp Oferta",
+    "AS80",
+    40
+   ],
+   [
+    "SetUp Oferta",
+    "N93",
+    50
+   ],
+   [
+    "SetUp Oferta",
+    "BM93",
+    60
+   ],
+   [
+    "SetUp Oferta",
+    "O106",
+    25
+   ],
+   [
+    "SetUp Oferta",
+    "P106",
+    20
+   ],
+   [
+    "SetUp Geral",
+    "J1",
+    "Individual"
+   ],
+   [
+    "Info Negociacao",
+    "C4",
+    "C3"
+   ],
+   [
+    "Info Negociacao",
+    "C6",
+    "RTV/ATV C2C3C4"
+   ],
+   [
+    "Oferta",
+    "W100",
+    5
+   ],
+   [
+    "Oferta",
+    "W116",
+    50
+   ],
+   [
+    "Oferta",
+    "W132",
+    2
+   ]
+  ],
+  "dump": [
+   [
+    "Oferta",
+    "A1:FZ340"
+   ],
+   [
+    "SetUp Oferta",
+    "A1:ED262"
+   ],
+   [
+    "SetUp P&O",
+    "A1:R101"
+   ],
+   [
+    "Fonte Geral",
+    "A1040:CH1112"
+   ],
+   [
+    "Info Negociacao",
+    "A1:R25"
+   ],
+   [
+    "SetUp Geral",
+    "A1:L30"
+   ]
+  ]
+ },
+ {
+  "name": "prazo_juros",
+  "set": [
+   [
+    "SetUp P&O",
+    "N2",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O2",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P2",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N3",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O3",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P3",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N4",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O4",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P4",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N5",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O5",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P5",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N6",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O6",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P6",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N7",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O7",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P7",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N8",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O8",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P8",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N9",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O9",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P9",
+    15
+   ],
+   [
+    "Oferta",
+    "I100",
+    50000
+   ],
+   [
+    "Oferta",
+    "I116",
+    20000
+   ],
+   [
+    "Oferta",
+    "I132",
+    3000
+   ],
+   [
+    "Oferta",
+    "I134",
+    137
+   ],
+   [
+    "SetUp Oferta",
+    "AY67",
+    50
+   ],
+   [
+    "SetUp Oferta",
+    "BJ67",
+    30
+   ],
+   [
+    "SetUp Oferta",
+    "AS80",
+    40
+   ],
+   [
+    "SetUp Oferta",
+    "N93",
+    50
+   ],
+   [
+    "SetUp Oferta",
+    "BM93",
+    60
+   ],
+   [
+    "SetUp Oferta",
+    "O106",
+    25
+   ],
+   [
+    "SetUp Oferta",
+    "P106",
+    20
+   ],
+   [
+    "Info Negociacao",
+    "H15",
+    45717
+   ]
+  ],
+  "dump": [
+   [
+    "Oferta",
+    "A1:FZ340"
+   ],
+   [
+    "SetUp Oferta",
+    "A1:ED262"
+   ],
+   [
+    "SetUp P&O",
+    "A1:R101"
+   ],
+   [
+    "Fonte Geral",
+    "A1040:CH1112"
+   ],
+   [
+    "Info Negociacao",
+    "A1:R25"
+   ],
+   [
+    "SetUp Geral",
+    "A1:L30"
+   ]
+  ]
+ },
+ {
+  "name": "a_vista_vip",
+  "set": [
+   [
+    "SetUp P&O",
+    "N2",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O2",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P2",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N3",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O3",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P3",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N4",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O4",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P4",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N5",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O5",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P5",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N6",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O6",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P6",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N7",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O7",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P7",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N8",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O8",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P8",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N9",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O9",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P9",
+    15
+   ],
+   [
+    "Oferta",
+    "I100",
+    50000
+   ],
+   [
+    "Oferta",
+    "I116",
+    20000
+   ],
+   [
+    "Oferta",
+    "I132",
+    3000
+   ],
+   [
+    "Oferta",
+    "I134",
+    137
+   ],
+   [
+    "Info Negociacao",
+    "F16",
+    "$ A Vista"
+   ],
+   [
+    "Info Negociacao",
+    "C4",
+    "Vip"
+   ]
+  ],
+  "dump": [
+   [
+    "Oferta",
+    "A1:FZ340"
+   ],
+   [
+    "SetUp Oferta",
+    "A1:ED262"
+   ],
+   [
+    "SetUp P&O",
+    "A1:R101"
+   ],
+   [
+    "Fonte Geral",
+    "A1040:CH1112"
+   ],
+   [
+    "Info Negociacao",
+    "A1:R25"
+   ],
+   [
+    "SetUp Geral",
+    "A1:L30"
+   ]
+  ]
+ },
+ {
+  "name": "coletivo_aprovado",
+  "set": [
+   [
+    "SetUp P&O",
+    "N2",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O2",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P2",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N3",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O3",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P3",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N4",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O4",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P4",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N5",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O5",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P5",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N6",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O6",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P6",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N7",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O7",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P7",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N8",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O8",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P8",
+    15
+   ],
+   [
+    "SetUp P&O",
+    "N9",
+    8
+   ],
+   [
+    "SetUp P&O",
+    "O9",
+    2
+   ],
+   [
+    "SetUp P&O",
+    "P9",
+    15
+   ],
+   [
+    "Oferta",
+    "I100",
+    50000
+   ],
+   [
+    "Oferta",
+    "I116",
+    20000
+   ],
+   [
+    "Oferta",
+    "I132",
+    3000
+   ],
+   [
+    "Oferta",
+    "I134",
+    137
+   ],
+   [
+    "SetUp Oferta",
+    "AY67",
+    50
+   ],
+   [
+    "SetUp Oferta",
+    "BJ67",
+    30
+   ],
+   [
+    "SetUp Oferta",
+    "AS80",
+    40
+   ],
+   [
+    "SetUp Oferta",
+    "N93",
+    50
+   ],
+   [
+    "SetUp Oferta",
+    "BM93",
+    60
+   ],
+   [
+    "SetUp Oferta",
+    "O106",
+    25
+   ],
+   [
+    "SetUp Oferta",
+    "P106",
+    20
+   ],
+   [
+    "Oferta",
+    "GB361",
+    3
+   ]
+  ],
+  "dump": [
+   [
+    "Oferta",
+    "A1:FZ340"
+   ],
+   [
+    "SetUp Oferta",
+    "A1:ED262"
+   ],
+   [
+    "SetUp P&O",
+    "A1:R101"
+   ],
+   [
+    "Fonte Geral",
+    "A1040:CH1112"
+   ],
+   [
+    "Info Negociacao",
+    "A1:R25"
+   ],
+   [
+    "SetUp Geral",
+    "A1:L30"
+   ]
+  ]
+ }
+]

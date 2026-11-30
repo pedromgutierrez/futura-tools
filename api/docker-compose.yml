@@ -1,0 +1,58 @@
+# Ambiente Docker do Zeus — mesmo desenho da XAgro Workflow (app PHP/Apache + MySQL 8.4).
+# Portas deslocadas (8091/3317) para rodar lado a lado com a Workflow (8081/3307).
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: zeus
+      MYSQL_USER: zeus
+      MYSQL_PASSWORD: zeus
+    ports: ["3317:3306"]
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uzeus", "-pzeus"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    ports: ["8091:80"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "mysql://zeus:zeus@mysql:3306/zeus?serverVersion=8.4&charset=utf8mb4"
+      APP_ENV: dev
+    volumes:
+      - ./:/var/www/html
+      - vendor_data:/var/www/html/vendor
+      - var_data:/var/www/html/var
+
+  # Reprocessamento diário das negociações em aberto às 02:00 (regra do Odin). Reusa a imagem
+  # do app sem subir o apache — mesmo padrão dos workers da Workflow.
+  worker-recalculo:
+    build: .
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "mysql://zeus:zeus@mysql:3306/zeus?serverVersion=8.4&charset=utf8mb4"
+      APP_ENV: dev
+      TZ: America/Sao_Paulo
+    volumes:
+      - ./:/var/www/html
+      - vendor_data:/var/www/html/vendor
+      - var_data:/var/www/html/var
+    working_dir: /var/www/html
+    entrypoint: ["sh", "-c"]
+    command:
+      - 'while [ ! -f vendor/autoload.php ]; do echo "[worker-recalculo] aguardando vendor..."; sleep 3; done; echo "[worker-recalculo] recalcula negociações às 02:00"; while true; do if [ "$(date +%H%M)" = "0200" ]; then php bin/console app:negociacoes:recalcular --no-interaction || true; sleep 61; fi; sleep 30; done'
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  vendor_data:
+  var_data:

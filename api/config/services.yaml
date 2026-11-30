@@ -1,0 +1,23 @@
+# Configuração de serviços. Convenções iguais às da plataforma XAgro (autowire + autoconfigure).
+parameters:
+
+services:
+
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            string $projectDir: '%kernel.project_dir%'
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/DependencyInjection/'
+            - '../src/Entity/'
+            - '../src/Pricing/Engine/'        # motor puro (classes estáticas, sem estado) — não é serviço
+            - '../src/Kernel.php'
+
+    # Controllers carregados como serviços (rota por atributo).
+    App\Controller\:
+        resource: '../src/Controller/'
+        tags: ['controller.service_arguments']

@@ -1,0 +1,11 @@
+controllers:
+    resource:
+        path: ../src/Controller/
+        namespace: App\Controller
+    type: attribute
+
+# Rota vazia (sem controller) exigida pelo lexik JWT: faz o RouterListener "achar" o path,
+# e o json_login do firewall `login` intercepta o POST e devolve o token.
+api_login_check:
+    path: /api/login_check
+    methods: [POST]

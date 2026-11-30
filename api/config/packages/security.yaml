@@ -1,0 +1,49 @@
+# Espelha a plataforma XAgro: login por e-mail → JWT (lexik); firewall ^/api stateless.
+security:
+    password_hashers:
+        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
+
+    providers:
+        app_user_provider:
+            entity:
+                class: App\Entity\User
+                property: email
+
+    # Pricing configura e vê custo/margem; Aprovador decide ajuste coletivo; ambos também negociam.
+    role_hierarchy:
+        ROLE_ADMIN: [ROLE_PRICING, ROLE_APROVADOR]
+        ROLE_PRICING: [ROLE_COMERCIAL]
+        ROLE_APROVADOR: [ROLE_COMERCIAL]
+
+    firewalls:
+        dev:
+            pattern: ^/(_(profiler|wdt)|css|images|js)/
+            security: false
+
+        login:
+            pattern: ^/api/login
+            stateless: true
+            # Conta desativada (valid = false) não autentica — ver App\Security\UserChecker.
+            user_checker: App\Security\UserChecker
+            json_login:
+                check_path: /api/login_check
+                username_path: email
+                password_path: password
+                success_handler: lexik_jwt_authentication.handler.authentication_success
+                failure_handler: lexik_jwt_authentication.handler.authentication_failure
+
+        health:
+            pattern: ^/health
+            stateless: true
+            security: false
+
+        api:
+            pattern: ^/api
+            stateless: true
+            user_checker: App\Security\UserChecker
+            jwt: ~
+
+    access_control:
+        - { path: ^/api/login, roles: PUBLIC_ACCESS }
+        - { path: ^/health,    roles: PUBLIC_ACCESS }
+        - { path: ^/api,       roles: IS_AUTHENTICATED_FULLY }
