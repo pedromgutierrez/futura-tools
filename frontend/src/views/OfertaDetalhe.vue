@@ -17,7 +17,9 @@ const listas = ref([])
 const produtos = ref([])
 const salvando = ref(false)
 const snack = ref({ show: false, text: '', color: 'success' })
-const combosDe = ref(null) // item aberto no diálogo de combos
+const combosDe = ref(null) // item aberto no editor lateral
+const simPct = ref(100) // simulação: % da meta atingido em todos os catalisadores
+const mostrarRegras = ref(false)
 
 const editavel = computed(() => auth.isPricing && o.value?.status === 'RASCUNHO')
 const cfg = computed(() => auth.settings || { roles: [], channels: [] })
@@ -69,6 +71,10 @@ async function acao(nome) {
     snack.value = { show: true, text: erroDe(e), color: 'error' }
   }
 }
+async function ativar() {
+  await salvar()
+  await acao('ativar')
+}
 function novoItem() {
   let n = o.value.items.length + 1
   while (o.value.items.some((i) => i.code === `I${n}`)) n++
@@ -97,6 +103,29 @@ function removerGrupo(k) {
   o.value.items.forEach((i) => (i.combos = i.combos.filter((c) => !(c.type === 'GRUPO' && c.ref === code))))
 }
 const somaCombos = (i) => i.combos.reduce((a, c) => a + (+c.discountPct || 0), 0)
+const maxItem = (i) => (+i.maxDiscountPct > 0 ? Math.min(somaCombos(i), +i.maxDiscountPct) : somaCombos(i))
+const nomeRef = (c) => {
+  if (c.type === 'GRUPO') return o.value.groups.find((g) => g.code === c.ref)?.name || c.ref || '—'
+  const it = o.value.items.find((x) => x.code === c.ref)
+  return it ? nomeProduto(it.productId) || it.productName || it.code : c.ref || '—'
+}
+const fraseCombo = (i, c) => {
+  const alvo = c.type === 'ITEM' && c.ref === i.code ? (agro.value ? 'o share deste produto' : 'a meta deste produto') : `${agro.value ? 'o share de' : 'a meta de'} ${nomeRef(c)}`
+  return `${num(c.discountPct, 1)}% quando a loja bate ${alvo}`
+}
+/** desconto simulado: todos os catalisadores no mesmo % da meta */
+function simular(i, p) {
+  let d = 0
+  for (const c of i.combos) {
+    const cat = c.type === 'ITEM' ? o.value.items.find((x) => x.code === c.ref) : o.value.groups.find((g) => g.code === c.ref)
+    const trig = +(cat?.msTriggerPct ?? i.msTriggerPct) || 0
+    const obj = +(cat?.msObjectivePct ?? i.msObjectivePct) || 0
+    const prog = obj > trig ? Math.max(0, Math.min(1, (p - trig) / (obj - trig))) : p >= obj ? 1 : 0
+    d += prog * (+c.discountPct || 0)
+  }
+  return +i.maxDiscountPct > 0 ? Math.min(d, +i.maxDiscountPct) : d
+}
+const STATUS = { RASCUNHO: ['Rascunho', 'warning'], ATIVA: ['Ativa', 'success'], INATIVA: ['Encerrada', 'grey'] }
 
 const campos = computed(() => (agro.value
   ? [['adoptionPct', '% Adoção', 1], ['usePct', '% Uso', 1], ['dose', 'Dose', 4], ['msOfferPct', 'MS% oferta', 0], ['msTriggerPct', 'MS% gatilho', 0],
@@ -107,137 +136,187 @@ const campos = computed(() => (agro.value
 
 <template>
   <v-container v-if="o" fluid class="pa-6">
-    <div class="d-flex align-center mb-4 ga-2">
+    <div class="d-flex align-center mb-1 ga-2 flex-wrap">
       <v-btn icon="mdi-arrow-left" variant="text" :to="{ name: 'ofertas' }" />
       <div class="text-h5 font-weight-bold">{{ o.name }}</div>
-      <v-chip variant="tonal" :color="{ RASCUNHO: 'warning', ATIVA: 'success', INATIVA: 'grey' }[o.status]">{{ o.status }}</v-chip>
+      <v-chip variant="tonal" :color="STATUS[o.status]?.[1]">{{ STATUS[o.status]?.[0] || o.status }}</v-chip>
       <v-spacer />
       <template v-if="auth.isPricing">
-        <v-btn variant="text" prepend-icon="mdi-content-copy" @click="acao('copiar')">Copiar</v-btn>
-        <v-btn v-if="o.status === 'ATIVA'" variant="text" color="error" @click="acao('desativar')">Desativar</v-btn>
+        <v-btn variant="text" prepend-icon="mdi-content-copy" @click="acao('copiar')">Duplicar</v-btn>
+        <v-btn v-if="o.status === 'ATIVA'" variant="text" color="error" prepend-icon="mdi-stop-circle-outline" @click="acao('desativar')">Encerrar</v-btn>
         <template v-if="editavel">
           <v-btn variant="tonal" :loading="salvando" prepend-icon="mdi-content-save-outline" @click="salvar">Salvar rascunho</v-btn>
-          <v-btn color="primary" prepend-icon="mdi-check" @click="acao('ativar')">Ativar</v-btn>
+          <v-btn color="primary" prepend-icon="mdi-rocket-launch-outline" @click="ativar">Ativar</v-btn>
         </template>
       </template>
     </div>
+    <div class="text-medium-emphasis text-body-2 mb-4 ml-12">
+      {{ editavel ? 'Rascunho: edite à vontade e salve. Ao ativar, a campanha fica disponível para os vendedores e não pode mais ser editada (duplique para mudar).' : o.status === 'ATIVA' ? 'Em uso pelos vendedores. Para mudar, duplique e ative a nova versão.' : 'Somente leitura.' }}
+    </div>
 
-    <v-alert v-if="editavel && o.problemsToActivate?.length" type="info" variant="tonal" class="mb-4" title="Para ativar">
+    <v-alert v-if="editavel && o.problemsToActivate?.length" type="info" variant="tonal" class="mb-4" title="Falta para ativar">
       <div v-for="(p, k) in o.problemsToActivate" :key="k">• {{ p }}</div>
     </v-alert>
 
+    <!-- 1. Quando e para quem -->
     <v-card class="pa-5 mb-4">
+      <div class="passo"><span class="n">1</span>Quando e para quem</div>
       <v-row dense>
-        <v-col cols="12" md="4"><v-text-field v-model="o.name" label="Nome" :disabled="!editavel" hide-details /></v-col>
+        <v-col cols="12" md="4"><v-text-field v-model="o.name" label="Nome da campanha" :disabled="!editavel" hide-details /></v-col>
         <v-col v-if="agro" cols="6" md="2"><v-text-field v-model="o.culture" label="Cultura" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="6" md="2"><v-select v-model="o.season" :items="[...new Set(listas.map((l) => l.season))]" :label="periodo" variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="6" md="2"><v-text-field v-model="o.validFrom" type="date" label="Início" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="6" md="2"><v-text-field v-model="o.validTo" type="date" label="Fim" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="12" md="3"><v-select v-model="o.priceListId" :items="listas" item-title="name" item-value="id" label="Lista de preços" variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="12" md="3"><v-combobox v-model="o.regionals" :label="agro ? 'Regionais' : 'Regiões (vazio = todas)'" multiple chips closable-chips variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="12" md="3"><v-select v-model="o.paymentModalities" :items="[{ title: 'A prazo', value: 'A_PRAZO' }, { title: 'À vista', value: 'A_VISTA' }]" label="Modalidades de pagamento" multiple chips variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="12" md="3"><v-select v-model="o.channels" :items="cfg.channels.map((c) => ({ title: c.name, value: c.code }))" label="Canais (vazio = todos)" multiple chips variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
+        <v-col cols="6" md="2"><v-select v-model="o.season" :items="[...new Set(listas.map((l) => l.season))]" :label="periodo" :disabled="!editavel" hide-details /></v-col>
+        <v-col cols="6" md="2"><v-text-field v-model="o.validFrom" type="date" label="Começa em" :disabled="!editavel" hide-details /></v-col>
+        <v-col cols="6" md="2"><v-text-field v-model="o.validTo" type="date" label="Termina em" :disabled="!editavel" hide-details /></v-col>
+        <v-col cols="12" md="3"><v-select v-model="o.priceListId" :items="listas" item-title="name" item-value="id" label="Tabela de preço" :disabled="!editavel" hide-details /></v-col>
+        <v-col cols="12" md="3"><v-combobox v-model="o.regionals" :label="agro ? 'Regionais' : 'Regiões'" placeholder="todas" persistent-placeholder multiple chips closable-chips :disabled="!editavel" hide-details /></v-col>
+        <v-col cols="12" md="3"><v-select v-model="o.paymentModalities" :items="[{ title: 'A prazo', value: 'A_PRAZO' }, { title: 'À vista', value: 'A_VISTA' }]" label="Formas de pagamento" multiple chips :disabled="!editavel" hide-details /></v-col>
+        <v-col v-if="cfg.channels.length > 1" cols="12" md="3"><v-select v-model="o.channels" :items="cfg.channels.map((c) => ({ title: c.name, value: c.code }))" label="Canais" placeholder="todos" persistent-placeholder multiple chips :disabled="!editavel" hide-details /></v-col>
       </v-row>
-      <div class="text-subtitle-2 mt-4">Restrições</div>
-      <v-row dense align="center">
-        <v-col cols="12" md="3"><v-switch v-model="o.noExtraAutonomy" color="primary" label="Sem autonomia adicional" :disabled="!editavel" hide-details density="compact" /></v-col>
-        <v-col cols="12" md="3"><v-switch v-model="o.hidePrices" color="primary" label="Sem preços visíveis (só o total)" :disabled="!editavel" hide-details density="compact" /></v-col>
-        <template v-if="!o.noExtraAutonomy">
-          <v-col v-for="p in cfg.roles" :key="p.code" cols="6" md="2">
-            <v-text-field v-model="o.roleAutonomyCapPct[p.code]" type="number" :label="`Limite ${p.name} %`" placeholder="matriz" :disabled="!editavel" hide-details density="compact" persistent-placeholder />
-          </v-col>
-        </template>
-      </v-row>
-      <div class="text-caption text-medium-emphasis mt-1">Limite por papel vazio = vale o da matriz. Preenchido, vale o menor entre oferta e matriz.</div>
     </v-card>
 
-    <v-card class="mb-4">
-      <div class="px-4 py-3 d-flex align-center" style="background:#dfeaf7">
-        <span class="font-weight-bold">Itens</span>
-        <span class="text-caption text-medium-emphasis ml-2">{{ agro
-          ? 'desconto do item = Σ (desconto do combo × progresso do catalisador entre gatilho e objetivo), até o desconto máximo (0 = sem teto)'
-          : 'meta em embalagens por loja; desconto do item = Σ (desconto do combo × quanto o catalisador andou entre o gatilho e o objetivo da meta), até o desconto máximo (0 = sem teto)' }}</span>
-        <v-spacer /><v-btn v-if="editavel" size="small" variant="tonal" prepend-icon="mdi-plus" @click="novoItem">Item</v-btn>
+    <!-- 2. Produtos e metas -->
+    <v-card class="pa-5 mb-4">
+      <div class="d-flex align-center">
+        <div class="passo"><span class="n">2</span>{{ agro ? 'Produtos e shares' : 'Produtos e metas' }}</div>
+        <v-spacer /><v-btn v-if="editavel" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="novoItem(); combosDe = o.items.at(-1)">Adicionar produto</v-btn>
       </div>
-      <v-table density="compact">
-        <thead>
-          <tr><th>Item</th><th style="min-width:240px">Produto</th><th v-for="[k, t] in campos" :key="k" class="text-right">{{ t }}</th><th class="text-right">Combos</th><th></th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="(i, k) in o.items" :key="i.code">
-            <td class="text-no-wrap">
-              {{ i.code }}
-              <v-icon v-if="i.locomotive" size="x-small" color="amber" title="Locomotiva">mdi-star</v-icon>
-              <div class="text-caption text-medium-emphasis">{{ gruposDoItem(i.code) }}</div>
-            </td>
-            <td>
-              <v-autocomplete v-if="editavel" v-model="i.productId" :items="produtos.map((p) => ({ title: p.name, value: String(p.id) }))" density="compact" hide-details variant="plain" placeholder="Selecione o produto" />
-              <span v-else>{{ i.productName }}</span>
-            </td>
-            <td v-for="[c, , d] in campos" :key="c" class="num" style="width:92px">
-              <v-text-field v-if="editavel" v-model.number="i[c]" type="number" density="compact" hide-details variant="plain" class="text-right" />
-              <span v-else>{{ num(i[c], d) }}</span>
-            </td>
-            <td class="num"><v-btn size="small" variant="tonal" @click="combosDe = i">{{ i.combos.length }} · {{ num(somaCombos(i), 1) }}%</v-btn></td>
-            <td class="text-no-wrap">
-              <template v-if="editavel">
-                <v-btn :icon="i.locomotive ? 'mdi-star' : 'mdi-star-outline'" size="x-small" variant="text" color="amber" title="Locomotiva" @click="i.locomotive = !i.locomotive" />
-                <v-btn icon="mdi-close" size="x-small" variant="text" color="error" @click="removerItem(k)" />
-              </template>
-            </td>
-          </tr>
-          <tr v-if="!o.items.length"><td :colspan="campos.length + 4" class="text-center text-medium-emphasis py-4">Nenhum item. Use + Item para incluir produtos{{ agro ? '' : ' e definir a meta de cada um' }}.</td></tr>
-        </tbody>
-      </v-table>
-    </v-card>
-
-    <v-card class="mb-4">
-      <div class="px-4 py-3 d-flex align-center" style="background:#dfeaf7">
-        <span class="font-weight-bold">Grupos</span>
-        <span class="text-caption text-medium-emphasis ml-2">{{ agro
-          ? 'share do grupo = Σ volume ÷ dose ÷ Σ área tratada; gatilho/objetivo vazios = média dos itens ponderada pela área'
-          : 'ex.: "Preparação" = massa + selador + fundo; % da meta do grupo = média do quanto cada item atingiu; gatilho/objetivo vazios = média dos itens' }}</span>
-        <v-spacer /><v-btn v-if="editavel" size="small" variant="tonal" prepend-icon="mdi-plus" @click="novoGrupo">Grupo</v-btn>
-      </div>
-      <v-table density="compact">
-        <thead><tr><th style="width:90px">Código</th><th style="width:220px">Nome</th><th>Itens</th><th class="text-right" style="width:120px">{{ agro ? 'MS% gatilho' : 'Gatilho % meta' }}</th><th class="text-right" style="width:120px">{{ agro ? 'MS% objetivo' : 'Objetivo % meta' }}</th><th></th></tr></thead>
-        <tbody>
-          <tr v-for="(g, k) in o.groups" :key="k">
-            <td><v-text-field v-model="g.code" density="compact" hide-details variant="plain" :disabled="!editavel" /></td>
-            <td><v-text-field v-model="g.name" density="compact" hide-details variant="plain" :disabled="!editavel" /></td>
-            <td><v-autocomplete v-model="g.items" :items="refs.ITEM" multiple chips closable-chips density="compact" hide-details variant="plain" :disabled="!editavel" /></td>
-            <td><v-text-field v-model="g.msTriggerPct" type="number" density="compact" hide-details variant="plain" placeholder="média" :disabled="!editavel" /></td>
-            <td><v-text-field v-model="g.msObjectivePct" type="number" density="compact" hide-details variant="plain" placeholder="média" :disabled="!editavel" /></td>
-            <td><v-btn v-if="editavel" icon="mdi-close" size="x-small" variant="text" color="error" @click="removerGrupo(k)" /></td>
-          </tr>
-          <tr v-if="!o.groups.length"><td colspan="6" class="text-center text-medium-emphasis py-4">Sem grupos (opcional).</td></tr>
-        </tbody>
-      </v-table>
-    </v-card>
-
-    <v-dialog :model-value="!!combosDe" max-width="720" @update:model-value="(v) => !v && (combosDe = null)">
-      <v-card v-if="combosDe" class="pa-4">
-        <v-card-title>Combos de {{ nomeItem(combosDe.code) }}</v-card-title>
-        <v-card-text>
-          <p class="text-body-2 mb-3">
-            Cada combo é um catalisador (um item — inclusive o próprio — ou um grupo) e o desconto que ele rende a este item quando o
-            cliente chega ao {{ agro ? 'MS% objetivo' : 'objetivo da meta' }} do catalisador. Entre o gatilho e o objetivo rende em proporção; abaixo do gatilho, nada.
-          </p>
-          <v-row v-for="(c, k) in combosDe.combos" :key="k" dense align="center">
-            <v-col cols="3"><v-select v-model="c.type" :items="[{ title: 'Item', value: 'ITEM' }, { title: 'Grupo', value: 'GRUPO' }]" density="compact" hide-details :disabled="!editavel" @update:model-value="c.ref = null" /></v-col>
-            <v-col cols="5"><v-select v-model="c.ref" :items="refs[c.type]" density="compact" hide-details :disabled="!editavel" /></v-col>
-            <v-col cols="3"><v-text-field v-model.number="c.discountPct" type="number" label="Desconto %" density="compact" hide-details :disabled="!editavel" /></v-col>
-            <v-col cols="1"><v-btn v-if="editavel" icon="mdi-close" size="x-small" variant="text" color="error" @click="combosDe.combos.splice(k, 1)" /></v-col>
-          </v-row>
-          <v-btn v-if="editavel" size="small" variant="tonal" prepend-icon="mdi-plus" class="mt-2" @click="combosDe.combos.push({ type: 'ITEM', ref: null, discountPct: 0 })">Combo</v-btn>
-          <div class="text-caption mt-3">
-            Soma dos combos: <b>{{ num(somaCombos(combosDe), 2) }}%</b>
-            <template v-if="+combosDe.maxDiscountPct > 0"> · desconto máximo do item: <b>{{ num(combosDe.maxDiscountPct, 2) }}%</b></template>
+      <p class="ajuda">
+        {{ agro ? 'Cada produto tem um share alvo. O desconto cresce conforme o produtor avança entre o gatilho e o objetivo.' : 'Cada produto tem uma meta em embalagens por loja. O desconto começa no gatilho e chega ao total no objetivo da meta; pode depender da meta de outros produtos (ex.: massa com desconto se a loja bater a meta de látex).' }}
+      </p>
+      <div v-if="!o.items.length" class="vazio">Nenhum produto ainda. {{ editavel ? 'Clique em "Adicionar produto".' : '' }}</div>
+      <div v-for="(i, k) in o.items" :key="i.code" class="item" @click="combosDe = i">
+        <v-icon :color="i.locomotive ? 'amber' : 'grey-lighten-1'" :title="i.locomotive ? 'Produto que puxa a venda' : ''">{{ i.locomotive ? 'mdi-star' : 'mdi-star-outline' }}</v-icon>
+        <div class="flex-grow-1" style="min-width:0">
+          <div class="font-weight-bold text-truncate">{{ nomeProduto(i.productId) || i.productName || 'Produto não escolhido' }}</div>
+          <div class="text-caption text-medium-emphasis">
+            <template v-if="agro">share {{ num(i.msTriggerPct, 0) }}% → {{ num(i.msObjectivePct, 0) }}% · dose {{ num(i.dose, 2) }}</template>
+            <template v-else>meta <b>{{ num(i.dose, 0) }} emb.</b> · desconto começa em {{ num(i.msTriggerPct, 0) }}% e completa em {{ num(i.msObjectivePct, 0) }}% da meta</template>
+            <template v-if="gruposDoItem(i.code)"> · grupo {{ gruposDoItem(i.code) }}</template>
           </div>
-        </v-card-text>
-        <v-card-actions><v-spacer /><v-btn @click="combosDe = null">Fechar</v-btn></v-card-actions>
-      </v-card>
-    </v-dialog>
+          <div class="d-flex flex-wrap ga-1 mt-1">
+            <v-chip v-for="(c, n) in i.combos" :key="n" size="x-small" variant="tonal" :color="c.type === 'ITEM' && c.ref === i.code ? 'primary' : 'secondary'">{{ fraseCombo(i, c) }}</v-chip>
+            <span v-if="!i.combos.length" class="text-caption text-error">sem desconto definido</span>
+          </div>
+        </div>
+        <div class="text-right" style="width:110px">
+          <div class="text-caption text-medium-emphasis">desconto até</div>
+          <div class="text-h6 font-weight-bold text-primary">{{ num(maxItem(i), 1) }}%</div>
+        </div>
+        <v-btn icon="mdi-chevron-right" variant="text" size="small" />
+        <v-btn v-if="editavel" icon="mdi-delete-outline" variant="text" size="small" @click.stop="removerItem(k)" />
+      </div>
+    </v-card>
+
+    <!-- 3. Grupos -->
+    <v-card class="pa-5 mb-4">
+      <div class="d-flex align-center">
+        <div class="passo"><span class="n">3</span>Grupos de produtos <v-chip size="x-small" variant="tonal" class="ml-2">opcional</v-chip></div>
+        <v-spacer /><v-btn v-if="editavel" variant="tonal" prepend-icon="mdi-plus" @click="novoGrupo">Adicionar grupo</v-btn>
+      </div>
+      <p class="ajuda">Junte produtos para dar desconto pela meta do conjunto. {{ agro ? '' : 'Ex.: "Preparação" = massa + selador + fundo.' }} Gatilho e objetivo em branco = média dos produtos.</p>
+      <div v-if="!o.groups.length" class="vazio">Nenhum grupo.</div>
+      <div v-for="(g, k) in o.groups" :key="k" class="d-flex align-center ga-3 mb-3 flex-wrap">
+        <v-text-field v-model="g.name" label="Nome do grupo" :disabled="!editavel" hide-details style="max-width:220px" />
+        <v-autocomplete v-model="g.items" :items="o.items.map((i) => ({ title: nomeProduto(i.productId) || i.code, value: i.code }))" label="Produtos" multiple chips closable-chips :disabled="!editavel" hide-details style="flex:1;min-width:260px" />
+        <v-text-field v-model="g.msTriggerPct" type="number" :label="agro ? 'Gatilho' : 'Gatilho'" suffix="%" placeholder="média" persistent-placeholder :disabled="!editavel" hide-details style="max-width:120px" />
+        <v-text-field v-model="g.msObjectivePct" type="number" label="Objetivo" suffix="%" placeholder="média" persistent-placeholder :disabled="!editavel" hide-details style="max-width:120px" />
+        <v-btn v-if="editavel" icon="mdi-delete-outline" variant="text" size="small" @click="removerGrupo(k)" />
+      </div>
+    </v-card>
+
+    <!-- 4. Regras extras -->
+    <v-card class="pa-5 mb-4">
+      <div class="d-flex align-center" style="cursor:pointer" @click="mostrarRegras = !mostrarRegras">
+        <div class="passo"><span class="n">4</span>Regras para os vendedores <v-chip size="x-small" variant="tonal" class="ml-2">opcional</v-chip></div>
+        <v-spacer /><v-icon>{{ mostrarRegras ? 'mdi-chevron-up' : 'mdi-chevron-down' }}</v-icon>
+      </div>
+      <template v-if="mostrarRegras">
+        <v-switch v-model="o.noExtraAutonomy" color="primary" inset :disabled="!editavel" hide-details label="Só o desconto da campanha: o vendedor não pode dar desconto extra pela alçada" />
+        <v-switch v-model="o.hidePrices" color="primary" inset :disabled="!editavel" hide-details label="Esconder o preço de cada produto (o vendedor vê só o total)" />
+        <template v-if="!o.noExtraAutonomy">
+          <div class="text-subtitle-2 mt-3">Limitar a alçada nesta campanha</div>
+          <div class="text-caption text-medium-emphasis mb-2">Em branco = vale a da Matriz. Preenchido = vale o menor dos dois.</div>
+          <div class="d-flex flex-wrap ga-3">
+            <v-text-field v-for="p in cfg.roles" :key="p.code" v-model="o.roleAutonomyCapPct[p.code]" type="number" :label="p.name" suffix="%" placeholder="matriz" persistent-placeholder :disabled="!editavel" hide-details style="max-width:170px" />
+          </div>
+        </template>
+      </template>
+    </v-card>
+
+    <!-- Editor do produto -->
+    <v-navigation-drawer :model-value="!!combosDe" location="right" temporary width="500" @update:model-value="(v) => !v && (combosDe = null)">
+      <div v-if="combosDe" class="pa-5">
+        <div class="d-flex align-center mb-3">
+          <div class="text-h6 font-weight-bold">{{ nomeProduto(combosDe.productId) || 'Novo produto' }}</div>
+          <v-spacer /><v-btn icon="mdi-close" variant="text" size="small" @click="combosDe = null" />
+        </div>
+        <v-autocomplete v-model="combosDe.productId" :items="produtos.map((p) => ({ title: `${p.code} · ${p.name}`, value: String(p.id) }))" label="Produto" :disabled="!editavel" />
+        <v-switch v-model="combosDe.locomotive" color="amber" inset hide-details :disabled="!editavel" label="Produto que puxa a venda (destaque para o vendedor)" />
+
+        <div class="text-subtitle-2 font-weight-bold mt-4 mb-1">{{ agro ? 'Share' : 'Meta' }}</div>
+        <v-row dense>
+          <template v-if="agro">
+            <v-col cols="4"><v-text-field v-model.number="combosDe.adoptionPct" type="number" label="Adoção" suffix="%" :disabled="!editavel" /></v-col>
+            <v-col cols="4"><v-text-field v-model.number="combosDe.usePct" type="number" label="Uso" suffix="%" :disabled="!editavel" /></v-col>
+            <v-col cols="4"><v-text-field v-model.number="combosDe.dose" type="number" label="Dose" :disabled="!editavel" /></v-col>
+          </template>
+          <v-col v-else cols="6"><v-text-field v-model.number="combosDe.dose" type="number" label="Meta por loja" suffix="emb." :disabled="!editavel" /></v-col>
+          <v-col cols="6"><v-text-field v-model.number="combosDe.maxDiscountPct" type="number" label="Desconto máximo" suffix="%" hint="0 = sem limite" persistent-hint :disabled="!editavel" /></v-col>
+        </v-row>
+        <div class="regua mt-2">
+          <div v-for="[campo, rot, dica] in [
+            ['msOfferPct', 'Mínimo', 'para entrar'],
+            ['msTriggerPct', 'Gatilho', 'desconto começa'],
+            ['msObjectivePct', 'Objetivo', 'desconto completo'],
+            ['msMaxPct', 'Máximo', 'teto de volume'],
+          ]" :key="campo" class="degrau">
+            <v-text-field v-model.number="combosDe[campo]" type="number" :label="rot" suffix="%" density="compact" hide-details :disabled="!editavel" />
+            <div class="text-caption text-medium-emphasis text-center">{{ dica }}</div>
+          </div>
+        </div>
+        <div class="text-caption text-medium-emphasis mt-1">{{ agro ? 'Em % de share do produtor.' : 'Em % da meta da loja.' }}</div>
+
+        <div class="text-subtitle-2 font-weight-bold mt-5 mb-1">De onde vem o desconto</div>
+        <div class="text-caption text-medium-emphasis mb-2">Cada linha soma desconto quando a loja avança na meta indicada (proporcional entre gatilho e objetivo).</div>
+        <div v-for="(c, k) in combosDe.combos" :key="k" class="combo">
+          <v-text-field v-model.number="c.discountPct" type="number" suffix="%" density="compact" hide-details :disabled="!editavel" style="max-width:96px" />
+          <span class="text-body-2">quando bate</span>
+          <v-select
+            :model-value="`${c.type}|${c.ref}`"
+            :items="[...o.items.map((x) => ({ title: x.code === combosDe.code ? 'a meta deste produto' : `meta de ${nomeProduto(x.productId) || x.code}`, value: `ITEM|${x.code}` })), ...o.groups.map((g) => ({ title: `meta do grupo ${g.name}`, value: `GRUPO|${g.code}` }))]"
+            density="compact" hide-details :disabled="!editavel" style="flex:1"
+            @update:model-value="(v) => { const [t, r] = v.split('|'); c.type = t; c.ref = r }"
+          />
+          <v-btn v-if="editavel" icon="mdi-close" size="x-small" variant="text" @click="combosDe.combos.splice(k, 1)" />
+        </div>
+        <v-btn v-if="editavel" size="small" variant="tonal" prepend-icon="mdi-plus" @click="combosDe.combos.push({ type: 'ITEM', ref: combosDe.code, discountPct: 0 })">Adicionar regra de desconto</v-btn>
+
+        <v-card variant="tonal" color="primary" class="pa-4 mt-5">
+          <div class="text-caption font-weight-bold">Simulação</div>
+          <div class="text-body-2">Se a loja chegar a <b>{{ simPct }}%</b> {{ agro ? 'do share' : 'da meta' }}{{ combosDe.combos.some((c) => c.ref !== combosDe.code) ? ' (em todos os produtos da regra)' : '' }}:</div>
+          <v-slider v-model="simPct" :min="0" :max="Math.max(200, +combosDe.msMaxPct || 0)" :step="5" color="primary" hide-details class="my-1" />
+          <div class="d-flex align-center">
+            <span class="text-body-2">desconto neste produto</span><v-spacer />
+            <span class="text-h6 font-weight-bold">{{ num(simular(combosDe, simPct), 1) }}%</span>
+          </div>
+          <div v-if="!agro && +combosDe.dose" class="text-caption">= {{ num((combosDe.dose * simPct) / 100, 0) }} embalagens</div>
+        </v-card>
+        <v-btn block color="primary" class="mt-5" @click="combosDe = null">Pronto</v-btn>
+        <div v-if="editavel" class="text-caption text-medium-emphasis text-center mt-2">Lembre de clicar em "Salvar rascunho".</div>
+      </div>
+    </v-navigation-drawer>
+
     <v-snackbar v-model="snack.show" :color="snack.color" timeout="5000">{{ snack.text }}</v-snackbar>
   </v-container>
 </template>
+
+<style scoped>
+.passo { display: flex; align-items: center; font-size: 1.05rem; font-weight: 700; margin-bottom: 10px; }
+.passo .n { width: 26px; height: 26px; border-radius: 50%; background: #004299; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; margin-right: 10px; }
+.ajuda { font-size: 0.85rem; color: rgba(0, 0, 0, 0.6); margin: -4px 0 14px 36px; max-width: 820px; }
+.vazio { padding: 18px; text-align: center; color: rgba(0, 0, 0, 0.45); border: 1px dashed rgba(0, 0, 0, 0.15); border-radius: 10px; }
+.item { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 10px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.item:hover { border-color: #004299; background: #f7f9fc; }
+.regua { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.combo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+</style>

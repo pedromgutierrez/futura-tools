@@ -9,6 +9,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DEST="${1:?informe usuario@ip}"; DIR="${2:-/opt/futura-tools}"
 [ -f api/data/futura/seed.json ] && [ -f api/data/futura/catalogo.json ] || { echo "Gere api/data/futura primeiro (ver cabeçalho)."; exit 1; }
-rsync -az --delete --stats api/data/futura/ "${DEST}:${DIR}/api/data/futura/"
+rsync -az --delete --stats --chmod=ugo+rX api/data/futura/ "${DEST}:${DIR}/api/data/futura/"
 echo "✔ dados enviados. Se a Futura Tintas ainda não existe no banco, rode na VPS: deploy/deploy.sh --sem-pull"
 echo "  (o seed só roda quando a empresa não existe; para RECARREGAR preços/carteira, ver docs/DEPLOY.md)"

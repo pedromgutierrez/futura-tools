@@ -3,15 +3,16 @@
 // (Abastecido · Hora de ligar · Risco de parar · Comprou 1 vez · Novo), volume de 12 meses,
 // segmento e perfil (tipo de loja × porte). O comercial vê só a própria carteira (regra da API).
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
 import { num } from '../format'
 
 const router = useRouter()
+const route = useRoute()
 const clientes = ref([])
 const carregando = ref(true)
 const busca = ref('')
-const filtro = ref({ status: null, uf: null, segmento: null })
+const filtro = ref({ status: route.query.status || null, uf: null, segmento: null })
 
 const SITUACOES = {
   'Risco de parar': ['error', 'mdi-alert-octagon-outline', 'Comprava e parou de repor: ligar primeiro.'],
@@ -72,13 +73,20 @@ const negociar = (c, kit = false) => router.push({ name: 'negociar', query: { cl
       </div>
     </div>
 
-    <div class="d-flex flex-wrap ga-2 mb-4">
-      <v-chip v-for="s in [...ORDEM, 'Sem situação'].filter((x) => contagem[x])" :key="s" :color="SITUACOES[s]?.[0]"
-        :variant="filtro.status === s ? 'flat' : 'tonal'" :prepend-icon="SITUACOES[s]?.[1]" :title="SITUACOES[s]?.[2]"
-        @click="filtro.status = filtro.status === s ? null : s">
-        {{ s }} · {{ contagem[s] }}
-      </v-chip>
-    </div>
+    <v-row dense class="mb-3">
+      <v-col v-for="s in [...ORDEM, 'Sem situação'].filter((x) => contagem[x])" :key="s" cols="6" md>
+        <v-card class="pa-3 h-100 sit" :class="{ ativo: filtro.status === s }" :style="filtro.status === s ? { boxShadow: '0 0 0 2px rgb(var(--v-theme-' + (SITUACOES[s]?.[0] || 'primary') + '))' } : {}"
+          @click="filtro.status = filtro.status === s ? null : s">
+          <div class="d-flex align-center ga-2">
+            <v-icon :color="SITUACOES[s]?.[0]" size="small">{{ SITUACOES[s]?.[1] || 'mdi-help-circle-outline' }}</v-icon>
+            <span class="text-body-2 font-weight-medium">{{ s }}</span>
+          </div>
+          <div class="text-h5 font-weight-bold mt-1">{{ num(contagem[s], 0) }}</div>
+          <div class="text-caption text-medium-emphasis">{{ SITUACOES[s]?.[2] || 'Sem histórico suficiente.' }}</div>
+        </v-card>
+      </v-col>
+    </v-row>
+    <div v-if="filtro.status" class="mb-2"><v-chip closable size="small" @click:close="filtro.status = null">Mostrando: {{ filtro.status }}</v-chip></div>
 
     <v-card>
       <div class="d-flex flex-wrap ga-3 pa-4 align-center">
@@ -103,11 +111,18 @@ const negociar = (c, kit = false) => router.push({ name: 'negociar', query: { cl
           <span v-else class="text-caption text-medium-emphasis">não identificado</span>
         </template>
         <template #item.acoes="{ item }">
-          <v-btn size="small" variant="text" prepend-icon="mdi-card-account-details-outline" :to="{ name: 'ficha', params: { id: item.id } }">Ficha</v-btn>
-          <v-btn size="small" variant="text" color="primary" prepend-icon="mdi-calculator-variant-outline" @click="negociar(item)">Negociar</v-btn>
-          <v-btn v-if="item.purchaseStatus === 'Novo' || item.purchaseStatus === 'Comprou 1 vez'" size="small" variant="text" prepend-icon="mdi-package-variant-plus" @click="negociar(item, true)">Kit</v-btn>
+          <div class="d-flex justify-end ga-1 text-no-wrap">
+            <v-btn size="small" variant="text" icon="mdi-card-account-details-outline" title="Ficha do cliente" :to="{ name: 'ficha', params: { id: item.id } }" />
+            <v-btn v-if="item.purchaseStatus === 'Novo' || item.purchaseStatus === 'Comprou 1 vez'" size="small" variant="text" icon="mdi-package-variant-plus" title="Kit de entrada" @click="negociar(item, true)" />
+            <v-btn size="small" variant="tonal" color="primary" @click="negociar(item)">Negociar</v-btn>
+          </div>
         </template>
       </v-data-table>
     </v-card>
   </v-container>
 </template>
+
+<style scoped>
+.sit { cursor: pointer; transition: box-shadow 0.15s; }
+.sit:hover { box-shadow: 0 0 0 1px rgba(0, 66, 153, 0.4) !important; }
+</style>

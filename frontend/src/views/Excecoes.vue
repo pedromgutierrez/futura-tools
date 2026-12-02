@@ -3,7 +3,7 @@
 // Aparecem aqui os pedidos de quem está abaixo do usuário na hierarquia; aprova-se até o teto do papel.
 import { ref, onMounted } from 'vue'
 import api, { erroDe } from '../api'
-import { money, pct, data } from '../format'
+import { money, pct, num, data } from '../format'
 import { useVocab } from '../vocab'
 const { contexto } = useVocab()
 
@@ -34,32 +34,46 @@ async function confirmar() {
 
 <template>
   <v-container fluid class="pa-6">
-    <div class="text-h5 font-weight-bold mb-1">Exceções pendentes</div>
-    <div class="text-medium-emphasis mb-4">
-      Pedidos de quem está abaixo de você na hierarquia. A exceção desce o piso da negociação abaixo da autonomia do vendedor;
-      você aprova até o seu teto<template v-if="rows[0]?.myCapPct != null"> ({{ pct(rows[0].myCapPct) }})</template> — acima disso, deixe para o nível de cima.
-      O teto da matriz (ajuste máximo) continua valendo.
+    <div class="text-h5 font-weight-bold mb-1">Exceções para decidir</div>
+    <div class="text-medium-emphasis mb-4" style="max-width:860px">
+      Vendedores pedindo mais desconto do que a alçada deles permite. Você aprova até <b>{{ rows[0]?.myCapPct != null ? pct(rows[0].myCapPct, 1) : 'o seu limite' }}</b>;
+      acima disso, deixe para o nível de cima. O teto da Matriz continua valendo.
     </div>
-    <v-card>
-      <v-table>
-        <thead><tr><th>Negociação</th><th>Cliente</th><th class="text-right">Negociado</th><th class="text-right">Pedido</th><th>Justificativa</th><th>Pedido por</th><th></th></tr></thead>
-        <tbody>
-          <tr v-for="r in rows" :key="r.id">
-            <td><router-link :to="{ name: 'negociar', params: { id: r.negotiation.id } }">#{{ r.negotiation.id }}</router-link> · {{ contexto(r.negotiation.culture, r.negotiation.season) }}</td>
-            <td>{{ r.negotiation.client.name }}</td>
-            <td class="num">{{ money(r.negotiation.negotiatedTotal, r.negotiation.currency) }}</td>
-            <td class="num font-weight-bold">{{ pct(r.requestedPct) }}</td>
-            <td class="text-caption">{{ r.justification || '—' }}</td>
-            <td class="text-caption">{{ r.requestedBy }}<div v-if="r.requestedByRole" class="text-medium-emphasis">{{ r.requestedByRole }}</div></td>
-            <td class="text-right">
-              <v-btn size="small" variant="tonal" color="success" class="mr-1" @click="abrir(r, true)">Aprovar</v-btn>
-              <v-btn size="small" variant="text" color="error" @click="abrir(r, false)">Reprovar</v-btn>
-            </td>
-          </tr>
-          <tr v-if="!rows.length"><td colspan="7" class="text-center text-medium-emphasis py-6">Nada pendente.</td></tr>
-        </tbody>
-      </v-table>
-    </v-card>
+    <div v-if="!rows.length" class="vazio">
+      <v-icon size="40" color="success">mdi-check-all</v-icon>
+      <div class="mt-2">Nada pendente. Bom trabalho!</div>
+    </div>
+    <v-row>
+      <v-col v-for="r in rows" :key="r.id" cols="12" md="6" xl="4">
+        <v-card class="pa-4 h-100 d-flex flex-column">
+          <div class="d-flex align-start">
+            <div class="flex-grow-1">
+              <div class="text-subtitle-1 font-weight-bold">{{ r.negotiation.client.name }}</div>
+              <div class="text-caption text-medium-emphasis">
+                <router-link :to="{ name: 'negociar', params: { id: r.negotiation.id } }">Negociação #{{ r.negotiation.id }}</router-link>
+                · {{ contexto(r.negotiation.culture, r.negotiation.season) }} · {{ money(r.negotiation.negotiatedTotal, r.negotiation.currency) }}
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-caption text-medium-emphasis">pede</div>
+              <div class="text-h5 font-weight-bold text-warning">+{{ num(r.requestedPct, 1) }}%</div>
+            </div>
+          </div>
+          <v-alert v-if="r.myCapPct != null && r.requestedPct > r.myCapPct" type="warning" variant="tonal" density="compact" class="mt-2">Acima do seu limite: você pode aprovar até {{ num(r.myCapPct, 1) }}%.</v-alert>
+          <div class="justif mt-3">
+            <v-icon size="small" class="mr-1">mdi-format-quote-open</v-icon>{{ r.justification || 'Sem justificativa.' }}
+          </div>
+          <div class="text-caption text-medium-emphasis mt-2">Pedido por {{ r.requestedBy }}<template v-if="r.requestedByRole"> ({{ r.requestedByRole }})</template></div>
+          <v-spacer />
+          <div class="d-flex ga-2 mt-3">
+            <v-btn variant="text" color="error" @click="abrir(r, false)">Reprovar</v-btn>
+            <v-spacer />
+            <v-btn variant="tonal" :to="{ name: 'negociar', params: { id: r.negotiation.id } }">Ver negociação</v-btn>
+            <v-btn color="success" variant="flat" @click="abrir(r, true)">Aprovar</v-btn>
+          </div>
+        </v-card>
+      </v-col>
+    </v-row>
 
     <v-dialog v-model="decidir.show" max-width="420">
       <v-card v-if="decidir.r" class="pa-4">
@@ -74,3 +88,8 @@ async function confirmar() {
     <v-snackbar v-model="snack.show" :color="snack.color">{{ snack.text }}</v-snackbar>
   </v-container>
 </template>
+
+<style scoped>
+.vazio { padding: 40px; text-align: center; color: rgba(0, 0, 0, 0.5); border: 1px dashed rgba(0, 0, 0, 0.15); border-radius: 12px; }
+.justif { background: #f4f7fb; border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; }
+</style>
