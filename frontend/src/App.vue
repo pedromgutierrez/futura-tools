@@ -33,9 +33,8 @@ function logout() {
       <!-- Header no padrão da plataforma X Agro: branco, 70px, borda inferior sutil, menu capitalize. -->
       <v-app-bar color="surface" elevation="0" height="70" class="px-2 xa-appbar">
         <div class="pa-2 d-flex align-center">
-          <img src="/favicon.svg" alt="Futura Tools" height="36" />
-          <span class="ml-2 zeus-wordmark">Futura Tools</span>
-          <span class="text-medium-emphasis ml-2 d-none d-sm-inline" style="font-weight:500">· Precificação</span>
+          <img src="/futura-logo.png" alt="Futura Tintas" height="40" />
+          <span class="ml-3 zeus-wordmark d-none d-sm-inline">Tools</span>
         </div>
 
         <div class="ml-4 d-none d-md-flex align-center">
@@ -78,7 +77,7 @@ function logout() {
 .xa-appbar { border-bottom: 1px solid rgba(0, 0, 0, 0.06); }
 .xa-main { background: #eef2f6; }
 .xa-menu-btn { font-weight: 500; }
-.zeus-wordmark { font-weight: 700; font-size: 1.35rem; letter-spacing: 0.02em; color: #149d80; }
+.zeus-wordmark { font-weight: 600; font-size: 1.1rem; letter-spacing: 0.02em; color: #004299; border-left: 1px solid #d0d0d0; padding-left: 12px; }
 .v-btn { letter-spacing: 0 !important; text-transform: capitalize; }
 .v-main .v-card:not(.v-card--variant-outlined) { box-shadow: 1px 0 20px rgb(0 0 0 / 8%) !important; }
 .v-card--variant-outlined { border-color: rgba(208, 208, 208, 0.36) !important; box-shadow: none !important; }

@@ -3,19 +3,19 @@ import '@mdi/font/css/materialdesignicons.css'
 import 'roboto-fontface/css/roboto/roboto-fontface.css'
 import { createVuetify } from 'vuetify'
 
-// Zeus usa o MESMO tema da plataforma X Agro ("PurpleTheme" — apesar do nome, a marca é verde-teal #149d80).
-// Tokens espelham src/theme/LightTheme.ts da plataforma (xagro-frontend-vue-masterdata).
+// Tema da FUTURA TINTAS sobre a estrutura do tema X Agro/Zeus: azul da logo (#004299 = R-0 G-66 B-153)
+// como primária e o verde-água do símbolo (#1fb5a3) como secundária.
 const xagro = {
   dark: false,
   variables: {
-    'border-color': '#149d80',
+    'border-color': '#004299',
     'border-opacity': 1,
   },
   colors: {
     background: '#eef2f6',
     surface: '#ffffff',
-    primary: '#149d80',
-    secondary: '#149d80',
+    primary: '#004299',
+    secondary: '#1fb5a3',
     info: '#03c9d7',
     success: '#00c853',
     accent: '#FFAB91',
