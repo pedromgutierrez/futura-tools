@@ -22,7 +22,7 @@ echo "✓ Docker ok"
 
 # 2b. Limpeza única: versões antigas deste script subiam no projeto "api" (o mesmo nome do Zeus) e
 #     trocavam o app do Zeus pelo da Futura. Remove só os containers que vieram DESTA pasta.
-for c in api-app-1 api-worker-recalculo-1; do
+for c in api-app-1 api-worker-recalculo-1 api-mysql-1; do
   wd=$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$c" 2>/dev/null)
   if [ "$wd" = "$PWD/api" ]; then echo "▶ removendo $c (era da Futura no projeto do Zeus)"; docker rm -f "$c" >/dev/null; fi
 done
