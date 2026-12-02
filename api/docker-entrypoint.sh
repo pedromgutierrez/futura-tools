@@ -17,6 +17,13 @@ fi
 
 # Cria/atualiza o schema a partir das entidades (dev). Não fatal: se falhar, o apache sobe
 # mesmo assim e o erro fica no log (ex.: MySQL ainda subindo, ou mapping a conferir).
+# Espera o MySQL responder (na 1ª subida o banco demora e o nome "mysql" pode ainda não resolver).
+echo "[entrypoint] aguardando o MySQL…"
+i=0
+until php bin/console dbal:run-sql "SELECT 1" --no-interaction >/dev/null 2>&1; do
+    i=$((i+1)); [ "$i" -ge 60 ] && { echo "[entrypoint] MySQL não respondeu em 2 min"; break; }; sleep 2
+done
+
 echo "[entrypoint] sincronizando schema (doctrine:schema:update)…"
 php bin/console doctrine:schema:update --force --no-interaction || \
     echo "[entrypoint] schema:update adiado — rode manualmente depois (veja o erro acima)"

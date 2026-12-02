@@ -35,6 +35,14 @@ for i in {1..120}; do curl -fsS http://localhost:8095/health >/dev/null 2>&1 && 
 (cd api && docker compose logs --no-color --tail=200 app > "$LOG/api.log" 2>&1)
 curl -fsS http://localhost:8095/health >/dev/null 2>&1 && echo "✓ API no ar" || { echo "✗ API não respondeu em 10 min (log em .local-logs/api.log)"; read -k1 "?Enter para fechar"; exit 1; }
 
+# Garante tabelas e a Futura (idempotente: se a empresa já existe, o seed não faz nada).
+echo "▶ garantindo o banco e a Futura Tintas…"
+(cd api && docker compose exec -T app php bin/console doctrine:schema:update --force --no-interaction) > "$LOG/schema.log" 2>&1 \
+  && echo "✓ tabelas ok" || { echo "✗ falha ao criar as tabelas (log em .local-logs/schema.log)"; read -k1 "?Enter para fechar"; exit 1; }
+SEED_ARGS=""; [ -f api/data/futura/seed.json ] || SEED_ARGS="--amostra"
+(cd api && docker compose exec -T app php bin/console app:futura:seed $SEED_ARGS --no-interaction) > "$LOG/seed.log" 2>&1 \
+  && { echo "✓ Futura Tintas carregada"; tail -3 "$LOG/seed.log"; } || { echo "✗ falha no seed (log em .local-logs/seed.log)"; read -k1 "?Enter para fechar"; exit 1; }
+
 # 4. Telas
 if ! command -v npm >/dev/null 2>&1; then
   echo "✗ Node/npm não encontrado. Instale o Node LTS: https://nodejs.org"; read -k1 "?Enter para fechar"; exit 1
