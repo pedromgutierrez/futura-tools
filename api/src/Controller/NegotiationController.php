@@ -7,6 +7,7 @@ use App\Entity\CollectiveAdjustmentRequest;
 use App\Entity\Negotiation;
 use App\Entity\Offer;
 use App\Entity\PriceList;
+use App\Pricing\FluxoAprovacao;
 use App\Pricing\NegotiationCalculator;
 use App\Repository\NegotiationRepository;
 use App\Security\CurrentCompany;
@@ -46,13 +47,16 @@ class NegotiationController extends ApiController
     #[Route('/api/negotiations/{id}', name: 'negotiation', methods: ['GET'])]
     public function get(int $id, Request $request): JsonResponse
     {
-        $n = $this->owned($this->em->find(Negotiation::class, $id), $this->company($request));
+        $company = $this->company($request);
+        $n = $this->owned($this->em->find(Negotiation::class, $id), $company);
         $result = $n->getResult();
+        $excecoes = array_map(fn (CollectiveAdjustmentRequest $r) => $this->exception($r),
+            $this->em->getRepository(CollectiveAdjustmentRequest::class)->findBy(['negotiation' => $n], ['id' => 'DESC']));
         return new JsonResponse($this->summary($n) + [
             'request' => $this->calc->requestOf($n),
             'result' => $this->scope->seesCost() || !$result ? $result : NegotiationCalculator::redact($result),
-            'exceptionRequests' => array_map(fn (CollectiveAdjustmentRequest $r) => $this->exception($r),
-                $this->em->getRepository(CollectiveAdjustmentRequest::class)->findBy(['negotiation' => $n], ['id' => 'DESC'])),
+            'exceptionRequests' => $excecoes,
+            'fluxo' => $result ? $this->fluxo($n, $company, $excecoes[0] ?? null) : null,
         ]);
     }
 
@@ -90,6 +94,41 @@ class NegotiationController extends ApiController
         $this->em->persist($n);
         $this->em->flush();
         return new JsonResponse(['id' => $n->getId(), 'status' => $n->getStatus()], $id ? 200 : 201);
+    }
+
+    /**
+     * FECHAR o pedido: recalcula com as condições de hoje e, se não houver pendência (nada a corrigir
+     * e desconto dentro da alçada ou coberto por exceção aprovada), trava o preço: status ENVIADA,
+     * fora do recálculo noturno. Quando houver ERP, é daqui que o pedido sai.
+     */
+    #[Route('/api/negotiations/{id}/fechar', name: 'negotiation_close', methods: ['POST'])]
+    public function close(int $id, Request $request): JsonResponse
+    {
+        $company = $this->company($request);
+        $n = $this->owned($this->em->find(Negotiation::class, $id), $company);
+        if (!$n->isEditable()) {
+            return new JsonResponse(['erro' => 'Só uma negociação em aberto pode ser fechada.'], 422);
+        }
+        $result = $this->calc->recalculate($n);
+        $n->setResult($result);
+        $fluxo = $this->fluxo($n, $company, null);
+        if (!$fluxo['podeFechar']) {
+            $this->em->flush();
+            return new JsonResponse(['erro' => 'Ainda não dá para fechar: ' . implode(' ', array_merge($fluxo['corrigir'], $fluxo['motivos'])), 'fluxo' => $fluxo], 422);
+        }
+        $u = $this->scope->user();
+        $result['fechamento'] = ['by' => $u->getName() ?: $u->getEmail(), 'at' => (new \DateTimeImmutable())->format(\DATE_ATOM)];
+        $n->setResult($result)->setStatus(Negotiation::STATUS_ENVIADA);
+        $this->em->flush();
+        return new JsonResponse(['id' => $n->getId(), 'status' => $n->getStatus(), 'fluxo' => $this->fluxo($n, $company, null)]);
+    }
+
+    /** @param array<string, mixed>|null $excecao último pedido de exceção (formato de exception()) */
+    private function fluxo(Negotiation $n, \App\Entity\Company $company, ?array $excecao): array
+    {
+        $cfg = $company->settings();
+        return FluxoAprovacao::montar($n->getResult(), $cfg->toArray()['roles'], $n->getCreatedBy()?->getCommercialRole(),
+            $n->getStatus(), $excecao, $n->getResult()['fechamento'] ?? null);
     }
 
     /** Só "em negociação" pode ser marcada como perdida (regra do Odin). */

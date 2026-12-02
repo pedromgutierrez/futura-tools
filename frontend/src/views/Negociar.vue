@@ -99,6 +99,7 @@ function aplicarDefaults() {
 // ── simulação
 function requisicao() {
   return {
+    negotiationId: negotiationId.value || undefined,
     clientId: cliente.value?.id,
     offerId: form.offerId,
     priceListId: form.priceListId,
@@ -258,7 +259,7 @@ function removerVt(i) {
 }
 
 // ── ações
-async function salvar() {
+async function salvar(silencioso = false) {
   salvando.value = true
   try {
     const req = requisicao()
@@ -269,18 +270,44 @@ async function salvar() {
       negotiationId.value = r.id
       router.replace({ name: 'negociar', params: { id: r.id } })
     }
-    snack.value = { show: true, text: `Negociação #${r.id} salva.`, color: 'success' }
+    alterado.value = false
+    if (!silencioso) snack.value = { show: true, text: `Negociação #${r.id} salva.`, color: 'success' }
+    simular()
+    return true
   } catch (e) {
     snack.value = { show: true, text: erroDe(e), color: 'error' }
+    return false
   } finally {
     salvando.value = false
   }
+}
+// ── fechar o pedido: salva o que estiver na tela e trava o preço
+const fechando = ref(false)
+const fecharDialog = ref(false)
+async function fecharPedido() {
+  fechando.value = true
+  try {
+    if (!(await salvar(true))) return
+    const { data: r } = await api.post(`/api/negotiations/${negotiationId.value}/fechar`)
+    status.value = r.status
+    fecharDialog.value = false
+    snack.value = { show: true, text: 'Pedido fechado: preço travado.', color: 'success' }
+    simular()
+  } catch (e) {
+    snack.value = { show: true, text: erroDe(e), color: 'error' }
+  } finally {
+    fechando.value = false
+  }
+}
+function abrirExcecao() {
+  ajusteDialog.value = { show: true, pct: fluxo.value?.excecaoPct || 1, justificativa: '' }
 }
 async function pedirAjuste() {
   try {
     await api.post(`/api/negotiations/${negotiationId.value}/excecao`, { pct: +ajusteDialog.value.pct, justificativa: ajusteDialog.value.justificativa })
     status.value = 'AGUARDANDO_AJUSTE'
     ajusteDialog.value.show = false
+    simular()
     snack.value = { show: true, text: 'Pedido de exceção enviado à alçada.', color: 'success' }
   } catch (e) {
     snack.value = { show: true, text: erroDe(e), color: 'error' }
@@ -360,6 +387,14 @@ watch(() => route.fullPath, (novo, velho) => {
   iniciar()
 })
 
+const fluxo = computed(() => result.value?.fluxo || null)
+const alterado = ref(false) // mudou algo depois de salvar
+watch(() => JSON.stringify([form, volumes, precos, vt.value, negotiatedTotal.value]), () => { if (!carregando.value && negotiationId.value) alterado.value = true })
+const ICONE = {
+  feito: ['mdi-check-circle', 'success'], atual: ['mdi-arrow-right-circle', 'primary'], atencao: ['mdi-alert-circle', 'warning'],
+  aguardando: ['mdi-clock-outline', 'warning'], bloqueado: ['mdi-close-circle', 'error'], pendente: ['mdi-circle-outline', 'grey'],
+  pulado: ['mdi-minus-circle-outline', 'grey-lighten-1'], futuro: ['mdi-circle-outline', 'grey-lighten-1'], cancelado: ['mdi-close-circle-outline', 'grey'],
+}
 const statusChip = computed(() => STATUS_NEGOCIACAO[status.value] || [status.value, 'grey'])
 
 // ── apoio à tela nova
@@ -619,19 +654,49 @@ const unitOf = (i) => i.unit || ''
               </div>
             </div>
 
-            <v-alert v-if="issues.length" type="warning" variant="tonal" density="compact" class="mt-4">
-              <div class="font-weight-bold mb-1">Antes de salvar</div>
-              <div v-for="(i, k) in issues" :key="k" class="text-body-2">• {{ i.message }}</div>
+            <v-alert v-if="fluxo?.corrigir?.length" type="warning" variant="tonal" density="compact" class="mt-4">
+              <div class="font-weight-bold mb-1">Corrigir antes de fechar</div>
+              <div v-for="(m, k) in fluxo.corrigir" :key="k" class="text-body-2">• {{ m }}</div>
             </v-alert>
-            <v-chip v-if="result.context.exceptionPct > 0" size="small" color="warning" variant="tonal" class="mt-3" prepend-icon="mdi-check-decagram-outline">Exceção aprovada de {{ pct(result.context.exceptionPct, 1) }}</v-chip>
 
-            <v-btn block color="primary" size="large" class="mt-4" prepend-icon="mdi-content-save-outline" :loading="salvando" :disabled="!editavel || !temItens" @click="salvar">
-              {{ negotiationId ? 'Salvar alterações' : 'Salvar negociação' }}
-            </v-btn>
-            <v-btn v-if="editavel && !restricoes.noExtraAutonomy" block variant="tonal" color="warning" class="mt-2" prepend-icon="mdi-account-arrow-up-outline" :disabled="!negotiationId" @click="ajusteDialog.show = true">
-              Pedir mais desconto (exceção)
-            </v-btn>
-            <div v-if="editavel && !negotiationId" class="text-caption text-medium-emphasis text-center mt-1">Salve primeiro para poder pedir exceção.</div>
+            <!-- caminho até o pedido -->
+            <div v-if="fluxo" class="fluxo mt-4">
+              <div class="text-subtitle-2 font-weight-bold mb-2">Caminho até o pedido</div>
+              <div v-for="(e, k) in fluxo.etapas" :key="e.key" class="etapa" :class="`e-${e.estado}`">
+                <div class="trilho">
+                  <v-icon :color="ICONE[e.estado][1]" size="20">{{ ICONE[e.estado][0] }}</v-icon>
+                  <div v-if="k < fluxo.etapas.length - 1" class="linha-v" />
+                </div>
+                <div class="pb-3">
+                  <div class="text-body-2 font-weight-medium">{{ e.titulo }}</div>
+                  <div class="text-caption text-medium-emphasis">{{ e.detalhe }}</div>
+                </div>
+              </div>
+              <div v-if="fluxo.precisaExcecao && fluxo.motivos.length" class="text-caption text-medium-emphasis mt-n1 mb-1">
+                Por quê: {{ fluxo.motivos.join(' · ') }}
+              </div>
+            </div>
+
+            <template v-if="editavel">
+              <v-btn v-if="fluxo?.podeFechar && negotiationId && !alterado" block color="success" size="large" class="mt-3" prepend-icon="mdi-lock-check-outline" :loading="fechando" @click="fecharDialog = true">
+                Fechar pedido
+              </v-btn>
+              <v-btn block :color="fluxo?.podeFechar && negotiationId && !alterado ? undefined : 'primary'" :variant="fluxo?.podeFechar && negotiationId && !alterado ? 'tonal' : 'flat'" size="large" class="mt-3"
+                prepend-icon="mdi-content-save-outline" :loading="salvando" :disabled="!temItens || (!!negotiationId && !alterado)" @click="salvar()">
+                {{ negotiationId ? (alterado ? 'Salvar alterações' : 'Salvo') : 'Salvar negociação' }}
+              </v-btn>
+              <v-btn v-if="fluxo?.precisaExcecao && fluxo.aprovador && !restricoes.noExtraAutonomy && status !== 'AGUARDANDO_AJUSTE'" block variant="tonal" color="warning" class="mt-2"
+                prepend-icon="mdi-account-arrow-up-outline" :disabled="!negotiationId || alterado" @click="abrirExcecao">
+                Pedir {{ num(fluxo.excecaoPct, 1) }}% a {{ fluxo.aprovador.name }}
+              </v-btn>
+              <div v-if="(fluxo?.precisaExcecao || fluxo?.podeFechar) && (!negotiationId || alterado)" class="text-caption text-medium-emphasis text-center mt-1">Salve para seguir.</div>
+            </template>
+            <v-alert v-else-if="status === 'ENVIADA'" type="success" variant="tonal" density="compact" class="mt-4" icon="mdi-lock-check-outline">
+              Pedido fechado: preço travado e fora do recálculo noturno. Para mudar, use Duplicar.
+            </v-alert>
+            <v-alert v-else-if="status === 'AGUARDANDO_AJUSTE'" type="info" variant="tonal" density="compact" class="mt-4" icon="mdi-clock-outline">
+              Aguardando a decisão da exceção. A negociação fica bloqueada até lá.
+            </v-alert>
             <div class="text-caption text-medium-emphasis mt-3">
               {{ result.context.role?.name || 'Sem papel comercial' }} · {{ form.payment === 'A_VISTA' ? 'à vista' : `vence em ${data(form.dueDate)}` }}
               <template v-if="result.interestFactor && Math.abs(result.interestFactor - 1) > 1e-6"> · {{ result.timeComponent === 'antecipação' ? 'antecipação' : 'juros' }} {{ pct(Math.abs(result.interestFactor - 1) * 100, 1) }}</template>
@@ -683,6 +748,16 @@ const unitOf = (i) => i.unit || ''
         <v-card-actions><v-spacer /><v-btn @click="kitDialog.show = false">Fechar</v-btn></v-card-actions>
       </v-card>
     </v-dialog>
+    <v-dialog v-model="fecharDialog" max-width="460">
+      <v-card class="pa-4">
+        <v-card-title>Fechar pedido</v-card-title>
+        <v-card-text class="text-body-2">
+          O preço de {{ money(totals.negotiated, currency) }} fica travado: a negociação sai do recálculo noturno e não pode mais ser editada
+          (para mudar, use Duplicar). Quando o ERP estiver ligado, é daqui que o pedido seguirá para ele.
+        </v-card-text>
+        <v-card-actions><v-spacer /><v-btn @click="fecharDialog = false">Cancelar</v-btn><v-btn color="success" variant="flat" :loading="fechando" @click="fecharPedido">Fechar pedido</v-btn></v-card-actions>
+      </v-card>
+    </v-dialog>
     <v-dialog v-model="perdidaDialog.show" max-width="420">
       <v-card class="pa-4">
         <v-card-title>Marcar como perdida</v-card-title>
@@ -707,6 +782,10 @@ const unitOf = (i) => i.unit || ''
 .num-in :deep(input) { text-align: right; }
 .vazio { padding: 28px; text-align: center; color: rgba(0, 0, 0, 0.5); border: 1px dashed rgba(0, 0, 0, 0.15); border-radius: 10px; }
 .resumo { position: sticky; top: 130px; }
+.etapa { display: flex; gap: 10px; }
+.trilho { display: flex; flex-direction: column; align-items: center; }
+.linha-v { width: 2px; flex: 1; background: rgba(0, 0, 0, 0.1); margin: 2px 0; min-height: 10px; }
+.e-futuro, .e-pulado, .e-cancelado { opacity: 0.6; }
 .lin { display: flex; justify-content: space-between; padding: 3px 0; }
 .lin.total { font-size: 1.25rem; font-weight: 700; }
 .margem { border-radius: 10px; padding: 12px 14px; }

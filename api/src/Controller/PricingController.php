@@ -6,6 +6,9 @@ use App\Entity\Client;
 use App\Entity\FinancialTerm;
 use App\Entity\Offer;
 use App\Entity\PriceList;
+use App\Entity\CollectiveAdjustmentRequest;
+use App\Entity\Negotiation;
+use App\Pricing\FluxoAprovacao;
 use App\Pricing\NegotiationCalculator;
 use App\Security\CurrentCompany;
 use Doctrine\ORM\EntityManagerInterface;
@@ -32,8 +35,21 @@ class PricingController extends ApiController
     public function simulate(Request $request): JsonResponse
     {
         $company = $this->company($request);
-        $result = $this->calc->calculate($company, $this->scope->user(), $this->body($request));
-        return new JsonResponse($this->scope->seesCost() ? $result : NegotiationCalculator::redact($result));
+        $body = $this->body($request);
+        // Editando uma negociação salva: calcula como ela (quem criou, exceção aprovada) e mostra o
+        // caminho de aprovação com a situação dela; proposta nova = sem situação ainda.
+        $n = !empty($body['negotiationId']) ? $this->owned($this->em->find(Negotiation::class, (int) $body['negotiationId']), $company) : null;
+        $result = $n
+            ? $this->calc->calculate($company, $n->getCreatedBy(), $body, null, $n->getApprovedExceptionPct())
+            : $this->calc->calculate($company, $this->scope->user(), $body);
+        $excecao = null;
+        if ($n) {
+            $r = $this->em->getRepository(CollectiveAdjustmentRequest::class)->findOneBy(['negotiation' => $n], ['id' => 'DESC']);
+            $excecao = $r ? ['status' => $r->getStatus(), 'requestedPct' => $r->getRequestedPct(), 'decidedBy' => $r->getDecidedBy()?->getEmail()] : null;
+        }
+        $fluxo = FluxoAprovacao::montar($result, $company->settings()->toArray()['roles'],
+            ($n?->getCreatedBy() ?? $this->scope->user())->getCommercialRole(), $n?->getStatus(), $excecao, $n?->getResult()['fechamento'] ?? null);
+        return new JsonResponse(($this->scope->seesCost() ? $result : NegotiationCalculator::redact($result)) + ['fluxo' => $fluxo]);
     }
 
     /**

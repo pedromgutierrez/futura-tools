@@ -26,9 +26,9 @@ export const PAGAMENTOS = [
 ]
 export const STATUS_NEGOCIACAO = {
   EM_NEGOCIACAO: ['Em negociação', 'primary'],
-  AGUARDANDO_AJUSTE: ['Aguardando ajuste', 'warning'],
-  OFERTA_INVALIDA: ['Oferta inválida', 'error'],
+  AGUARDANDO_AJUSTE: ['Aguardando exceção', 'warning'],
+  OFERTA_INVALIDA: ['Campanha inválida', 'error'],
   EM_APROVACAO: ['Em aprovação', 'info'],
-  ENVIADA: ['Enviada', 'success'],
+  ENVIADA: ['Pedido fechado', 'success'],
   PERDIDA: ['Perdida', 'grey'],
 }
