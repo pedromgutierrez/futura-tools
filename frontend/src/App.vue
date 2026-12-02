@@ -108,7 +108,7 @@ function logout() {
 .xa-main { background: #eef2f6; }
 .xa-menu-btn { font-weight: 500; }
 .zeus-wordmark { font-weight: 600; font-size: 1.1rem; letter-spacing: 0.02em; color: #004299; border-left: 1px solid #d0d0d0; padding-left: 12px; }
-.v-btn { letter-spacing: 0 !important; text-transform: capitalize; }
+.v-btn { letter-spacing: 0 !important; text-transform: none !important; }
 .v-main .v-card:not(.v-card--variant-outlined) { box-shadow: 1px 0 20px rgb(0 0 0 / 8%) !important; }
 .v-card--variant-outlined { border-color: rgba(208, 208, 208, 0.36) !important; box-shadow: none !important; }
 .v-application { font-family: 'Roboto', sans-serif; }
