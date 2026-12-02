@@ -3,7 +3,7 @@
 // Toda edição chama o simulador do servidor (POST /api/pricing/simulate); a tela só desenha.
 // Spec v2 §6: o preço negociado começa na LISTA; o vendedor desce até o piso dele (preço oferta
 // menos a autonomia do papel e a exceção aprovada), item a item ou pelo total.
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api, { erroDe } from '../api'
 import { useAuth } from '../stores/auth'
@@ -324,6 +324,9 @@ async function carregarRequisicao(req) {
   }
   vt.value = (req.transactional || []).map((t) => ({ ...t, name: t.productId }))
   negotiatedTotal.value = req.negotiatedTotal ?? null
+  // os watchers de período/cultura rodam depois deste bloco: só libera quando já passaram,
+  // senão eles reaplicam os padrões e apagam o total, os preços e a campanha salvos
+  await nextTick()
   carregando.value = false
   simular()
 }
