@@ -24,7 +24,9 @@ WORKDIR /var/www/html
 COPY api/composer.json api/composer.lock* ./
 RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction --no-progress
 COPY api/ ./
-RUN rm -rf data/futura var tests/Pricing/fixtures/*.xlsx \
+# arquivos vindos do Mac podem chegar sem leitura para outros usuários (o Apache roda como www-data)
+RUN chmod -R a+rX /var/www/html \
+ && rm -rf data/futura var tests/Pricing/fixtures/*.xlsx \
  && composer dump-autoload --optimize --classmap-authoritative --no-dev \
  && mkdir -p var config/jwt data/futura && chown -R www-data:www-data var
 

@@ -13,6 +13,9 @@ CENTRAL_CADDY="${CENTRAL_CADDY:-caddy}"
 ENVF=deploy/.env.vps
 COMPOSE=(docker compose -f deploy/docker-compose.vps.yml --env-file "$ENVF")
 
+# leitura para todos no código e nos dados (o Apache do container roda como www-data); segredos ficam de fora
+chmod -R a+rX api frontend 2>/dev/null || true
+
 echo "▶ [vps] rede do Caddy central"
 NET=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$CENTRAL_CADDY" | tr ' ' '\n' | grep -m1 'mcps_net$' || true)
 [ -n "$NET" ] || { echo "✗ não achei a rede do container $CENTRAL_CADDY"; exit 1; }
