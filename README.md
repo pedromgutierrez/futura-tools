@@ -5,7 +5,7 @@ Plataforma de precificação e inteligência comercial da **Futura Tintas**. Foi
 | Pasta | Conteúdo |
 |---|---|
 | `api/` | Symfony 7 + Doctrine + JWT. Motor de pricing em `api/src/Pricing/Engine` (o mesmo do Zeus) |
-| `api/tools/futura/` | `build_seed.py`: transforma a planilha de vendas no seed da empresa |
+| `api/tools/futura/` | `build_seed.py`: planilha de vendas → seed da empresa · `build_compras.py`: planilha → histórico por cliente (ficha) · `extract_artifact.py`: artifact → catálogo, política, kits e mapa |
 | `frontend/` | Vue 3 + Vuetify |
 | `docs/` | `ESPECIFICACAO-FUTURA.md` (o que muda para tintas), `ESPECIFICACAO-V2.md` (motor) e `historico/` |
 
@@ -21,6 +21,7 @@ Plataforma de precificação e inteligência comercial da **Futura Tintas**. Foi
 ```bash
 # opcional: dados reais (ficam fora do git). Sem eles, a subida usa as amostras dos testes.
 cd api && python3 tools/futura/build_seed.py ~/Downloads/Vendas_2026.xlsx
+python3 tools/futura/build_compras.py ~/Downloads/Vendas_2026.xlsx
 python3 tools/futura/extract_artifact.py ~/Downloads/Futura_Tintas___Novos_clientes.html
 
 cd api && docker compose up -d --build      # API em :8095, cria a Futura Tintas

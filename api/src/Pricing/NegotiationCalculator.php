@@ -96,7 +96,7 @@ final class NegotiationCalculator
             throw new PricingException(trim("Sem condição financeira para {$culture} {$season} em {$priceList->getCurrency()}."));
         }
         if ($term->getMaxDueDate() && $dueDate > $term->getMaxDueDate()->format('Y-m-d') && $payment !== TimeValue::A_VISTA) {
-            throw new PricingException('Prazo superior ao permitido para a cultura — ajuste o vencimento.');
+            throw new PricingException('Prazo superior ao permitido — ajuste o vencimento.');
         }
 
         $matrix = new PriceMatrix(array_map(
@@ -113,9 +113,11 @@ final class NegotiationCalculator
         }, $priceList->getItems()->toArray());
         $productsById = array_column($products, null, 'productId');
 
-        $area = isset($req['area']) && $req['area'] !== '' && $req['area'] !== null
+        // Sem cultura (tintas), a oferta é por META DE VOLUME: cada item traz a meta em embalagens no
+        // campo "dose" e a "área" vale 1 — o share vira "% da meta atingida".
+        $area = !$cfg->requiresCulture() ? 1.0 : (isset($req['area']) && $req['area'] !== '' && $req['area'] !== null
             ? (float) $req['area']
-            : (float) ($req['areaByCulture'][$culture] ?? $client->areaByCulture($season)[$culture] ?? 0);
+            : (float) ($req['areaByCulture'][$culture] ?? $client->areaByCulture($season)[$culture] ?? 0));
         $role = $user->getCommercialRole();
         $index = $cfg->priceIndexFor($client->getStoreType(), $client->getPorte(), $client->getState());
         $ctx = [

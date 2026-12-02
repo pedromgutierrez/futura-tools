@@ -251,10 +251,10 @@ final class Negotiation
             }
             if ($l['kind'] === self::OFERTA) {
                 if (isset($l['volumeMin']) && $l['volume'] + 1e-9 < $l['volumeMin']) {
-                    $issues[] = ['code' => 'ABAIXO_MS_OFERTA', 'message' => "{$l['productName']}: volume abaixo do MS% exigido pela oferta", 'productId' => $id];
+                    $issues[] = ['code' => 'ABAIXO_MS_OFERTA', 'message' => "{$l['productName']}: volume abaixo do mínimo exigido pela oferta", 'productId' => $id];
                 }
                 if (isset($l['volumeMax']) && $l['volume'] - 1e-9 > $l['volumeMax']) {
-                    $issues[] = ['code' => 'ACIMA_MS_MAXIMO', 'message' => "{$l['productName']}: volume acima do MS% máximo", 'productId' => $id];
+                    $issues[] = ['code' => 'ACIMA_MS_MAXIMO', 'message' => "{$l['productName']}: volume acima do máximo da oferta", 'productId' => $id];
                 }
             }
             if ($l['negotiatedPrice'] + 1e-9 < self::floorOf($l)) {

@@ -1,6 +1,6 @@
-# Futura Tools: especificação v0.2 (precificação e expansão da Futura Tintas)
+# Futura Tools: especificação v0.3 (precificação e expansão da Futura Tintas)
 
-> **Status:** v0.2 de 02/12/2026. A v0.2 incorpora o artifact "Futura Tintas — Novos clientes" (§9): preço de referência e custo reais, margem do pedido, kits de entrada, carteira com recompra e mapa de expansão. O Futura Tools é uma cópia do Zeus/Odin (`pedromgutierrez/odin`, remote `upstream`) adaptada para a Futura Tintas.
+> **Status:** v0.3 de 02/12/2026 (§9.1: campanhas por meta, ficha do cliente e menu em grupos). A v0.2 incorpora o artifact "Futura Tintas — Novos clientes" (§9): preço de referência e custo reais, margem do pedido, kits de entrada, carteira com recompra e mapa de expansão. O Futura Tools é uma cópia do Zeus/Odin (`pedromgutierrez/odin`, remote `upstream`) adaptada para a Futura Tintas.
 > O **motor** continua o da especificação v2 do Zeus (`ESPECIFICACAO-V2.md`): hierarquia de preço, matriz, autonomia, exceção, tempo e margem.
 > Este documento registra **só o que muda** para tintas. Os itens **[confirmar]** dependem da Futura (§7).
 
@@ -133,7 +133,25 @@ Fica tudo em `FuturaCompanyBuilder`. Com o artifact carregado, preço e custo de
 - `app:futura:atualizar [--simular]` aplica dados novos (preço, política, carteira) sem apagar negociações.
 - Deploy em `docs/DEPLOY.md`.
 
-## 10. Fora da v0.2
+## 9.1 v0.3: sem resquício de safra, ficha do cliente e menu em grupos
+
+**Vocabulário de tintas** (`frontend/src/vocab.js`, a partir de `requireCulture` e `periodLabel`):
+- Ofertas viram **Campanhas por meta de volume**: o item tem *Meta (emb.)* e *Mínimo / Gatilho / Objetivo / Máximo % da meta*. Padrões de um item novo: meta 10, gatilho 50%, objetivo 100%, máximo 200%. Sem cultura, sem adoção/uso (área = 1).
+- Nova campanha nasce com o período e a lista de preço mais recentes, vigência de 3 meses e pagamento a prazo e à vista (antes falhava: safra e cultura eram obrigatórias). Regiões vazias = todas.
+- "Safra" vira "Período" em Matriz, Histórico, Início, Exceções e Configuração; pesos de cultura somem.
+- A Configuração ganhou o card **Política de preço e margem**: margem mínima e ideal do pedido, PIS/COFINS, produtos com desconto livre (massa), índice de preço por perfil de loja e fator de ICMS (só exibição).
+
+**Ficha do cliente** (`Clientes › Ficha`, `GET /api/futura/clientes/{id}/ficha`): o comercial só vê a própria carteira.
+- *Resumo:* volume 12 meses, pedidos, ticket, intervalo entre pedidos e última compra. Recompra = dias desde a última compra ÷ intervalo médio: até 1× em dia, até 1,5× hora de ligar, acima disso atrasado. Também mostra a tendência (3 últimos meses contra os 3 anteriores, ±15%), o volume por mês e o mix por linha.
+- *Compras:* os 15 produtos com mais volume.
+- *Oportunidades:* produtos que pelo menos 40% das revendas da mesma faixa de volume (quintil) compram e o cliente não.
+- *Negociações:* as do sistema, com status da margem.
+- *Contato:* cadastro e a loja do CNPJ no mapa (endereço, telefone, e-mail, capital, rede).
+- A recompra é medida no **fim da base** de vendas, não na data de hoje. Dados: `tools/futura/build_compras.py` → `data/futura/compras.json` (fora do git).
+
+**Menu:** Início · Clientes (Carteira | Mapa | Ficha) · Vendas (Negociar | Histórico | Exceções) · Preços (Campanhas | Matriz | Configuração). As sub-abas ficam abaixo do cabeçalho, e o botão do grupo volta à última sub-aba usada.
+
+## 10. Fora da v0.3
 
 - Integração com o ERP (pedido, nota fiscal e tabela).
 - CRM.

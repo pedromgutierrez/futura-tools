@@ -94,7 +94,7 @@ const negociar = (c, kit = false) => router.push({ name: 'negociar', query: { cl
           <span v-else class="text-medium-emphasis">—</span>
         </template>
         <template #item.name="{ item }">
-          {{ item.name }}<div class="text-caption text-medium-emphasis">{{ item.erpCode }}<template v-if="item.document"> · CNPJ {{ item.document }}</template></div>
+          <router-link :to="{ name: 'ficha', params: { id: item.id } }" class="text-decoration-none font-weight-medium">{{ item.name }}</router-link><div class="text-caption text-medium-emphasis">{{ item.erpCode }}<template v-if="item.document"> · CNPJ {{ item.document }}</template></div>
         </template>
         <template #item.city="{ item }">{{ [item.city, item.state].filter(Boolean).join(' / ') || '—' }}</template>
         <template #item.volume12m="{ item }">{{ num(item.volume12m, 0) }}</template>
@@ -103,6 +103,7 @@ const negociar = (c, kit = false) => router.push({ name: 'negociar', query: { cl
           <span v-else class="text-caption text-medium-emphasis">não identificado</span>
         </template>
         <template #item.acoes="{ item }">
+          <v-btn size="small" variant="text" prepend-icon="mdi-card-account-details-outline" :to="{ name: 'ficha', params: { id: item.id } }">Ficha</v-btn>
           <v-btn size="small" variant="text" color="primary" prepend-icon="mdi-calculator-variant-outline" @click="negociar(item)">Negociar</v-btn>
           <v-btn v-if="item.purchaseStatus === 'Novo' || item.purchaseStatus === 'Comprou 1 vez'" size="small" variant="text" prepend-icon="mdi-package-variant-plus" @click="negociar(item, true)">Kit</v-btn>
         </template>

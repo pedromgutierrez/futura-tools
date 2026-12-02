@@ -2,6 +2,7 @@
 # Envia os dados da Futura (fora do git: clientes, custos, 170 mil lojas) do SEU computador para a VPS.
 # Antes, gere-os localmente:
 #   cd api && python3 tools/futura/build_seed.py ~/Downloads/Vendas_2026.xlsx
+#          && python3 tools/futura/build_compras.py ~/Downloads/Vendas_2026.xlsx
 #          && python3 tools/futura/extract_artifact.py ~/Downloads/Futura_Tintas___Novos_clientes.html
 # Uso:  deploy/enviar-dados.sh futura@IP_DA_VPS   [pasta remota, padrão /opt/futura-tools]
 set -euo pipefail

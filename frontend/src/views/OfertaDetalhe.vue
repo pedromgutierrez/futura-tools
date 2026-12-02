@@ -6,8 +6,10 @@ import { useRoute, useRouter } from 'vue-router'
 import api, { erroDe } from '../api'
 import { useAuth } from '../stores/auth'
 import { num } from '../format'
+import { useVocab } from '../vocab'
 
 const auth = useAuth()
+const { agro, periodo } = useVocab()
 const route = useRoute()
 const router = useRouter()
 const o = ref(null)
@@ -71,8 +73,12 @@ function novoItem() {
   let n = o.value.items.length + 1
   while (o.value.items.some((i) => i.code === `I${n}`)) n++
   const code = `I${n}`
-  o.value.items.push({ code, productId: null, locomotive: false, adoptionPct: 100, usePct: 100, dose: 0, msOfferPct: 0, msTriggerPct: 10,
-    msObjectivePct: 50, msMaxPct: 100, maxDiscountPct: 0, combos: [{ type: 'ITEM', ref: code, discountPct: 0 }] })
+  // Tintas: "dose" = meta em embalagens; gatilho 50%, objetivo 100% e máximo 200% da meta.
+  o.value.items.push(agro.value
+    ? { code, productId: null, locomotive: false, adoptionPct: 100, usePct: 100, dose: 0, msOfferPct: 0, msTriggerPct: 10,
+        msObjectivePct: 50, msMaxPct: 100, maxDiscountPct: 0, combos: [{ type: 'ITEM', ref: code, discountPct: 0 }] }
+    : { code, productId: null, locomotive: false, adoptionPct: 100, usePct: 100, dose: 10, msOfferPct: 0, msTriggerPct: 50,
+        msObjectivePct: 100, msMaxPct: 200, maxDiscountPct: 0, combos: [{ type: 'ITEM', ref: code, discountPct: 0 }] })
 }
 function removerItem(k) {
   const code = o.value.items[k].code
@@ -92,10 +98,11 @@ function removerGrupo(k) {
 }
 const somaCombos = (i) => i.combos.reduce((a, c) => a + (+c.discountPct || 0), 0)
 
-const campos = [
-  ['adoptionPct', '% Adoção', 1], ['usePct', '% Uso', 1], ['dose', 'Dose', 4], ['msOfferPct', 'MS% oferta', 0], ['msTriggerPct', 'MS% gatilho', 0],
-  ['msObjectivePct', 'MS% objetivo', 0], ['msMaxPct', 'MS% máximo', 0], ['maxDiscountPct', 'Desc. máx %', 1],
-]
+const campos = computed(() => (agro.value
+  ? [['adoptionPct', '% Adoção', 1], ['usePct', '% Uso', 1], ['dose', 'Dose', 4], ['msOfferPct', 'MS% oferta', 0], ['msTriggerPct', 'MS% gatilho', 0],
+      ['msObjectivePct', 'MS% objetivo', 0], ['msMaxPct', 'MS% máximo', 0], ['maxDiscountPct', 'Desc. máx %', 1]]
+  : [['dose', 'Meta (emb.)', 0], ['msOfferPct', 'Mínimo % meta', 0], ['msTriggerPct', 'Gatilho % meta', 0],
+      ['msObjectivePct', 'Objetivo % meta', 0], ['msMaxPct', 'Máximo % meta', 0], ['maxDiscountPct', 'Desc. máx %', 1]]))
 </script>
 
 <template>
@@ -122,12 +129,12 @@ const campos = [
     <v-card class="pa-5 mb-4">
       <v-row dense>
         <v-col cols="12" md="4"><v-text-field v-model="o.name" label="Nome" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="6" md="2"><v-text-field v-model="o.culture" label="Cultura" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="6" md="2"><v-text-field v-model="o.season" label="Safra" :disabled="!editavel" hide-details /></v-col>
+        <v-col v-if="agro" cols="6" md="2"><v-text-field v-model="o.culture" label="Cultura" :disabled="!editavel" hide-details /></v-col>
+        <v-col cols="6" md="2"><v-select v-model="o.season" :items="[...new Set(listas.map((l) => l.season))]" :label="periodo" variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
         <v-col cols="6" md="2"><v-text-field v-model="o.validFrom" type="date" label="Início" :disabled="!editavel" hide-details /></v-col>
         <v-col cols="6" md="2"><v-text-field v-model="o.validTo" type="date" label="Fim" :disabled="!editavel" hide-details /></v-col>
         <v-col cols="12" md="3"><v-select v-model="o.priceListId" :items="listas" item-title="name" item-value="id" label="Lista de preços" variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
-        <v-col cols="12" md="3"><v-combobox v-model="o.regionals" label="Regionais" multiple chips closable-chips variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
+        <v-col cols="12" md="3"><v-combobox v-model="o.regionals" :label="agro ? 'Regionais' : 'Regiões (vazio = todas)'" multiple chips closable-chips variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
         <v-col cols="12" md="3"><v-select v-model="o.paymentModalities" :items="[{ title: 'A prazo', value: 'A_PRAZO' }, { title: 'À vista', value: 'A_VISTA' }]" label="Modalidades de pagamento" multiple chips variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
         <v-col cols="12" md="3"><v-select v-model="o.channels" :items="cfg.channels.map((c) => ({ title: c.name, value: c.code }))" label="Canais (vazio = todos)" multiple chips variant="outlined" rounded="lg" :disabled="!editavel" hide-details /></v-col>
       </v-row>
@@ -147,7 +154,9 @@ const campos = [
     <v-card class="mb-4">
       <div class="px-4 py-3 d-flex align-center" style="background:#dfeaf7">
         <span class="font-weight-bold">Itens</span>
-        <span class="text-caption text-medium-emphasis ml-2">desconto do item = Σ (desconto do combo × progresso do catalisador entre gatilho e objetivo), até o desconto máximo (0 = sem teto)</span>
+        <span class="text-caption text-medium-emphasis ml-2">{{ agro
+          ? 'desconto do item = Σ (desconto do combo × progresso do catalisador entre gatilho e objetivo), até o desconto máximo (0 = sem teto)'
+          : 'meta em embalagens por loja; desconto do item = Σ (desconto do combo × quanto o catalisador andou entre o gatilho e o objetivo da meta), até o desconto máximo (0 = sem teto)' }}</span>
         <v-spacer /><v-btn v-if="editavel" size="small" variant="tonal" prepend-icon="mdi-plus" @click="novoItem">Item</v-btn>
       </div>
       <v-table density="compact">
@@ -177,7 +186,7 @@ const campos = [
               </template>
             </td>
           </tr>
-          <tr v-if="!o.items.length"><td :colspan="campos.length + 4" class="text-center text-medium-emphasis py-4">Nenhum item.</td></tr>
+          <tr v-if="!o.items.length"><td :colspan="campos.length + 4" class="text-center text-medium-emphasis py-4">Nenhum item. Use + Item para incluir produtos{{ agro ? '' : ' e definir a meta de cada um' }}.</td></tr>
         </tbody>
       </v-table>
     </v-card>
@@ -185,11 +194,13 @@ const campos = [
     <v-card class="mb-4">
       <div class="px-4 py-3 d-flex align-center" style="background:#dfeaf7">
         <span class="font-weight-bold">Grupos</span>
-        <span class="text-caption text-medium-emphasis ml-2">share do grupo = Σ volume ÷ dose ÷ Σ área tratada; gatilho/objetivo vazios = média dos itens ponderada pela área</span>
+        <span class="text-caption text-medium-emphasis ml-2">{{ agro
+          ? 'share do grupo = Σ volume ÷ dose ÷ Σ área tratada; gatilho/objetivo vazios = média dos itens ponderada pela área'
+          : 'ex.: "Preparação" = massa + selador + fundo; % da meta do grupo = média do quanto cada item atingiu; gatilho/objetivo vazios = média dos itens' }}</span>
         <v-spacer /><v-btn v-if="editavel" size="small" variant="tonal" prepend-icon="mdi-plus" @click="novoGrupo">Grupo</v-btn>
       </div>
       <v-table density="compact">
-        <thead><tr><th style="width:90px">Código</th><th style="width:220px">Nome</th><th>Itens</th><th class="text-right" style="width:120px">MS% gatilho</th><th class="text-right" style="width:120px">MS% objetivo</th><th></th></tr></thead>
+        <thead><tr><th style="width:90px">Código</th><th style="width:220px">Nome</th><th>Itens</th><th class="text-right" style="width:120px">{{ agro ? 'MS% gatilho' : 'Gatilho % meta' }}</th><th class="text-right" style="width:120px">{{ agro ? 'MS% objetivo' : 'Objetivo % meta' }}</th><th></th></tr></thead>
         <tbody>
           <tr v-for="(g, k) in o.groups" :key="k">
             <td><v-text-field v-model="g.code" density="compact" hide-details variant="plain" :disabled="!editavel" /></td>
@@ -210,7 +221,7 @@ const campos = [
         <v-card-text>
           <p class="text-body-2 mb-3">
             Cada combo é um catalisador (um item — inclusive o próprio — ou um grupo) e o desconto que ele rende a este item quando o
-            cliente chega ao MS% objetivo do catalisador. Entre o gatilho e o objetivo rende em proporção; abaixo do gatilho, nada.
+            cliente chega ao {{ agro ? 'MS% objetivo' : 'objetivo da meta' }} do catalisador. Entre o gatilho e o objetivo rende em proporção; abaixo do gatilho, nada.
           </p>
           <v-row v-for="(c, k) in combosDe.combos" :key="k" dense align="center">
             <v-col cols="3"><v-select v-model="c.type" :items="[{ title: 'Item', value: 'ITEM' }, { title: 'Grupo', value: 'GRUPO' }]" density="compact" hide-details :disabled="!editavel" @update:model-value="c.ref = null" /></v-col>

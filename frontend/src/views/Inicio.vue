@@ -3,6 +3,8 @@ import { ref, onMounted } from 'vue'
 import api from '../api'
 import { useAuth } from '../stores/auth'
 import { money, data, STATUS_NEGOCIACAO } from '../format'
+import { useVocab } from '../vocab'
+const { agro, periodo, contexto } = useVocab()
 
 const auth = useAuth()
 const negs = ref([])
@@ -55,10 +57,10 @@ onMounted(async () => {
     <v-card class="mt-6">
       <v-card-title class="text-subtitle-1 font-weight-bold">Últimas negociações</v-card-title>
       <v-table density="comfortable">
-        <thead><tr><th>#</th><th>Cliente</th><th>Cultura</th><th>Oferta</th><th class="text-right">Negociado</th><th>Status</th><th>Criada</th></tr></thead>
+        <thead><tr><th>#</th><th>Cliente</th><th>{{ agro ? 'Cultura' : periodo }}</th><th>Oferta</th><th class="text-right">Negociado</th><th>Status</th><th>Criada</th></tr></thead>
         <tbody>
           <tr v-for="n in negs.slice(0, 8)" :key="n.id" style="cursor:pointer" @click="$router.push({ name: 'negociar', params: { id: n.id } })">
-            <td>{{ n.id }}</td><td>{{ n.client.name }}</td><td>{{ n.culture }} {{ n.season }}</td>
+            <td>{{ n.id }}</td><td>{{ n.client.name }}</td><td>{{ contexto(n.culture, n.season) }}</td>
             <td>{{ n.offer || 'Venda transacional' }}</td><td class="num">{{ money(n.negotiatedTotal, n.currency) }}</td>
             <td><v-chip size="small" :color="(STATUS_NEGOCIACAO[n.status] || [])[1]" variant="tonal">{{ (STATUS_NEGOCIACAO[n.status] || [n.status])[0] }}</v-chip></td>
             <td>{{ data(n.createdAt) }}</td>

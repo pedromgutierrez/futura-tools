@@ -3,8 +3,10 @@
 namespace App\Controller;
 
 use App\Entity\Client;
+use App\Entity\Negotiation;
 use App\Entity\PriceList;
 use App\Entity\PriceListItem;
+use App\Futura\FichaCliente;
 use App\Futura\FuturaData;
 use App\Pricing\Futura\EntryKits;
 use App\Security\CurrentCompany;
@@ -13,6 +15,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -71,6 +74,53 @@ class FuturaController extends ApiController
         }
         unset($o);
         return new JsonResponse(['kit' => $kit, 'profile' => ['tipo' => $tipo, 'porte' => $porte, 'uf' => $uf, 'icmsFactor' => $cfg->icmsFactor($uf)]]);
+    }
+
+    /**
+     * Ficha do cliente: cadastro + compras (planilha) + negociações + loja no CNPJ.
+     * Comercial só vê clientes da própria carteira.
+     */
+    #[Route('/api/futura/clientes/{id}/ficha', name: 'futura_ficha', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function ficha(int $id, Request $request): JsonResponse
+    {
+        $company = $this->company($request);
+        /** @var Client $c */
+        $c = $this->owned($this->em->find(Client::class, $id), $company);
+        if (!$this->scope->seesCost() && $c->getOwner()?->getId() !== $this->scope->user()->getId()) {
+            throw new NotFoundHttpException('Cliente fora da sua carteira.');
+        }
+        $compras = $meses = $base = null;
+        if ($this->data->available('compras.json') && $c->getErpCode()) {
+            $todas = $this->data->json('compras.json');
+            $meses = $todas['meses'];
+            $base = $todas['source']['to'] ?? null; // recompra medida no fim da base, não "hoje"
+            $compras = $todas['clientes'][$c->getErpCode()] ?? null;
+        }
+        $negs = $this->em->getRepository(Negotiation::class)->findBy(['client' => $c, 'valid' => true], ['id' => 'DESC'], 50);
+        $cfg = $company->settings();
+        $cliente = [
+            'id' => $c->getId(), 'name' => $c->getName(), 'erpCode' => $c->getErpCode(), 'document' => $c->getDocument(),
+            'segment' => $c->getSegment(), 'segmentSource' => $c->getSegmentSource(), 'channel' => $c->getChannel(),
+            'state' => $c->getState(), 'city' => $c->getCity(), 'cityCode' => $c->getCityCode(), 'regional' => $c->getRegional(),
+            'region' => $cfg->regionOf($c->getState()), 'storeType' => $c->getStoreType(), 'porte' => $c->getPorte(),
+            'purchaseStatus' => $c->getPurchaseStatus(), 'negotiatorCode' => $c->getNegotiatorCode(),
+            'owner' => $c->getOwner()?->getName(), 'volume12m' => $c->getVolume12m(),
+            'icmsFactor' => $cfg->icmsFactor($c->getState()),
+        ];
+        $resumo = array_map(static function (Negotiation $n) {
+            $r = $n->getResult() ?? [];
+            return [
+                'id' => $n->getId(), 'season' => $n->getSeason(), 'kind' => $n->kind(), 'offer' => $n->getOffer()?->getName(),
+                'payment' => $n->getPayment(), 'currency' => $n->getCurrency(), 'status' => $n->getStatus(),
+                'negotiatedTotal' => $r['totals']['negotiated'] ?? null, 'marginStatus' => $r['orderMargin']['status'] ?? null,
+                'createdBy' => $n->getCreatedBy()?->getName(), 'createdAt' => $n->getDateOfCreation()?->format(\DateTimeInterface::ATOM),
+            ];
+        }, $negs);
+        $lojas = $c->getCityCode() ? $this->data->storesOf($c->getCityCode()) : [];
+        $ficha = FichaCliente::montar($cliente, $compras, $meses ?? [], $resumo, $lojas, new \DateTimeImmutable($base ?? 'today'));
+        $ficha['comprasDisponiveis'] = $this->data->available('compras.json');
+        $ficha['baseAte'] = $base;
+        return new JsonResponse($ficha);
     }
 
     /** Painel do mapa (artifact): resumo, UFs, regiões imediatas, municípios e GeoJSON — em mil litros. */

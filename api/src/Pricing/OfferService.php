@@ -57,13 +57,38 @@ final class OfferService
     /** Cria ou atualiza um RASCUNHO a partir do JSON da tela. */
     public function saveDraft(Company $company, array $p, ?Offer $offer = null): Offer
     {
+        $isNew = $offer === null;
         $offer ??= (new Offer())->setCompany($company);
         if (!$offer->isEditable()) {
             throw new \DomainException('Oferta ativa não pode ser editada — copie para um novo rascunho.');
         }
         foreach (['name' => 'setName', 'season' => 'setSeason', 'culture' => 'setCulture', 'currency' => 'setCurrency', 'description' => 'setDescription'] as $k => $set) {
             if (array_key_exists($k, $p)) {
-                $offer->$set($p[$k]);
+                $offer->$set(\in_array($k, ['season', 'culture'], true) ? (string) ($p[$k] ?? '') : $p[$k]);
+            }
+        }
+        // Oferta nova: período = o da lista de preços vigente mais recente (ou o ano); sem cultura (tintas) = ''.
+        // Sem isso a criação falhava no banco (safra/cultura obrigatórias).
+        if ($isNew) {
+            $cfg = $company->settings();
+            if (!$offer->getSeason()) {
+                $last = $this->em->getRepository(PriceList::class)->findOneBy(['company' => $company, 'valid' => true], ['id' => 'DESC']);
+                $offer->setSeason($last?->getSeason() ?: (new \DateTimeImmutable())->format('Y'));
+                if (!$offer->getPriceList() && $last) {
+                    $offer->setPriceList($last);
+                }
+            }
+            if ($offer->getCulture() === null) {
+                $offer->setCulture(''); // agro: o time escolhe a cultura no rascunho; tintas: fica vazia
+            }
+            if (!$offer->getValidFrom()) {
+                $offer->setValidFrom(new \DateTimeImmutable('today'));
+            }
+            if (!$offer->getValidTo()) {
+                $offer->setValidTo(new \DateTimeImmutable('today +3 months'));
+            }
+            if (!$offer->getPaymentModalities()) {
+                $offer->setPaymentModalities(['A_PRAZO', 'A_VISTA']);
             }
         }
         foreach (['validFrom' => 'setValidFrom', 'validTo' => 'setValidTo'] as $k => $set) {
@@ -122,7 +147,8 @@ final class OfferService
         }
         if (!$o->getValidFrom() || !$o->getValidTo()) { $p[] = 'Informe o período de vigência.'; }
         if (!$o->getPriceList()) { $p[] = 'Selecione a lista de preços.'; }
-        if (!$o->getRegionals()) { $p[] = 'Selecione ao menos uma regional.'; }
+        // Regional é do agro; sem cultura (tintas) a oferta vale para todas as regiões quando vazia.
+        if ($cfg->requiresCulture() && !$o->getRegionals()) { $p[] = 'Selecione ao menos uma regional.'; }
         if (!$o->getPaymentModalities()) { $p[] = 'Selecione ao menos uma modalidade de pagamento.'; }
         if ($o->getItems()->isEmpty()) { $p[] = 'A oferta precisa de ao menos um item.'; }
 

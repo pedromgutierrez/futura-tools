@@ -56,6 +56,7 @@ No `.env.prod`, use `openssl rand -hex 32` para `MYSQL_ROOT_PASSWORD`, `MYSQL_PA
 ```bash
 cd api
 python3 tools/futura/build_seed.py ~/Downloads/Vendas_2026.xlsx
+python3 tools/futura/build_compras.py ~/Downloads/Vendas_2026.xlsx   # ficha do cliente
 python3 tools/futura/extract_artifact.py ~/Downloads/Futura_Tintas___Novos_clientes.html
 cd .. && deploy/enviar-dados.sh futura@IP_DA_VPS
 ```

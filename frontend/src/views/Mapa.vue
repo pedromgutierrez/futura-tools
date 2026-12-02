@@ -274,6 +274,7 @@ const listaCidades = computed(() => {
                   <div class="text-caption text-medium-emphasis">{{ cl.segment }} · {{ num(cl.volume12m, 0) }} galões/ano · negociador {{ cl.negotiator }}</div>
                 </div>
                 <v-chip v-if="cl.status" size="x-small" :color="SIT[cl.status]" variant="tonal" class="mr-1">{{ cl.status }}</v-chip>
+                <v-btn size="x-small" variant="text" :to="{ name: 'ficha', params: { id: cl.id } }">Ficha</v-btn>
                 <v-btn size="x-small" variant="text" color="primary" @click="negociarCliente(cl)">Negociar</v-btn>
               </div>
             </template>

@@ -2,7 +2,9 @@
 import { ref, computed, onMounted } from 'vue'
 import api from '../api'
 import { money, data, STATUS_NEGOCIACAO } from '../format'
+import { useVocab } from '../vocab'
 
+const { agro, periodo, contexto } = useVocab()
 const rows = ref([])
 const status = ref(null)
 const busca = ref('')
@@ -19,17 +21,17 @@ const filtradas = computed(() => {
   const q = busca.value.toLowerCase()
   return rows.value.filter((r) => !q || r.client.name.toLowerCase().includes(q) || String(r.id) === q)
 })
-const headers = [
+const headers = computed(() => [
   { title: '#', key: 'id', width: 70 },
   { title: 'Cliente', key: 'client.name' },
-  { title: 'Cultura / safra', key: 'culture' },
+  { title: agro.value ? 'Cultura / safra' : periodo.value, key: 'culture' },
   { title: 'Tipo', key: 'kind' },
   { title: 'Modalidade', key: 'payment' },
   { title: 'Negociado', key: 'negotiatedTotal', align: 'end' },
   { title: 'Criado por', key: 'createdBy' },
   { title: 'Criada em', key: 'createdAt' },
   { title: 'Status', key: 'status' },
-]
+])
 </script>
 
 <template>
@@ -46,7 +48,7 @@ const headers = [
           <div>{{ item.client.name }}</div>
           <div class="text-caption text-medium-emphasis">{{ item.client.owner }}</div>
         </template>
-        <template #item.culture="{ item }">{{ item.culture }} {{ item.season }}</template>
+        <template #item.culture="{ item }">{{ contexto(item.culture, item.season) }}</template>
         <template #item.kind="{ item }">{{ item.kind === 'COM_OFERTA' ? 'Com oferta' : 'Venda transacional' }}</template>
         <template #item.payment="{ item }">{{ item.payment === 'A_VISTA' ? 'À vista' : 'A prazo' }} · {{ data(item.dueDate) }}</template>
         <template #item.negotiatedTotal="{ item }"><span class="num">{{ money(item.negotiatedTotal, item.currency) }}</span></template>

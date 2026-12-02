@@ -1,7 +1,7 @@
 <script setup>
 // Tela de NEGOCIAÇÃO (Odin: Home → Configuração de manejo → Negociação → Resumo).
 // Toda edição chama o simulador do servidor (POST /api/pricing/simulate); a tela só desenha.
-// Spec v2 §6: o preço negociado começa na LISTA; o consultor desce até o piso dele (preço oferta
+// Spec v2 §6: o preço negociado começa na LISTA; o vendedor desce até o piso dele (preço oferta
 // menos a autonomia do papel e a exceção aprovada), item a item ou pelo total.
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -174,7 +174,7 @@ function setPreco(code, v) {
 function contribTxt(i) {
   return (i.contributions || []).map((c) => `${c.self ? 'próprio item' : c.name}: ${num(c.contributionPct, 2)}% de ${num(c.comboDiscountPct, 2)}% (share ${num(c.sharePct, 1)}% · gatilho ${num(c.msTriggerPct, 0)} → objetivo ${num(c.msObjectivePct, 0)})`).join('\n')
 }
-const LIMITE = { TETO_MATRIZ: 'teto da matriz', PISO_PRODUTO: 'preço mínimo do produto' }
+const LIMITE = { TETO_MATRIZ: 'teto da matriz', PISO_PRODUTO: 'preço mínimo do produto', DESCONTO_LIVRE: 'desconto livre do produto' }
 function editarTotal(v) {
   negotiatedTotal.value = v
   simular()
@@ -367,7 +367,10 @@ const unitOf = (i) => i.unit || ''
             :disabled="!!negotiationId" no-filter hide-details @update:model-value="(c) => { escolherCliente(c); simular() }"
           >
             <template #item="{ props, item }">
-              <v-list-item v-bind="props" :subtitle="`${item.raw.segment || 'sem segmento'} · ${item.raw.regional || ''}`" />
+              <v-list-item v-bind="props" :subtitle="[item.raw.segment || 'sem segmento', item.raw.regional, item.raw.city, item.raw.state].filter(Boolean).join(' · ')" />
+            </template>
+            <template v-if="cliente?.id" #append-inner>
+              <v-btn icon="mdi-card-account-details-outline" size="small" variant="text" title="Ficha do cliente" :to="{ name: 'ficha', params: { id: cliente.id } }" @mousedown.stop @click.stop />
             </template>
           </v-autocomplete>
         </v-col>
@@ -455,8 +458,8 @@ const unitOf = (i) => i.unit || ''
         <v-table density="compact" class="zeus-grid">
           <thead>
             <tr>
-              <th style="min-width:240px">Produto</th><th class="text-right">Dose</th><th class="text-right">Vol. sugerido</th><th class="text-right">Vol. potencial</th>
-              <th class="text-right" style="min-width:140px">Vol. negociação</th><th class="text-right">MS% produtor</th><th class="text-right">MS% objetivo</th>
+              <th style="min-width:240px">Produto</th><th class="text-right">{{ usaCultura ? 'Dose' : 'Meta (emb.)' }}</th><th class="text-right">{{ usaCultura ? 'Vol. sugerido' : 'Vol. meta' }}</th><th class="text-right">{{ usaCultura ? 'Vol. potencial' : 'Vol. máximo' }}</th>
+              <th class="text-right" style="min-width:140px">Vol. negociação</th><th class="text-right">{{ usaCultura ? 'MS% produtor' : '% da meta' }}</th><th class="text-right">{{ usaCultura ? 'MS% objetivo' : 'Objetivo % meta' }}</th>
               <th class="text-right">Desc. oferta</th>
               <template v-if="!pricesHidden">
                 <th class="text-right">Preço lista</th><th v-if="seesCost" class="text-right">Preço cliente</th>
@@ -472,7 +475,7 @@ const unitOf = (i) => i.unit || ''
                 {{ i.productName }}
                 <div class="text-caption text-medium-emphasis">{{ i.code }} · emb. {{ num(i.packageMultiple, 0) }} {{ unitOf(i) }}</div>
               </td>
-              <td class="num">{{ num(i.dose, 3) }}</td>
+              <td class="num">{{ num(i.dose, usaCultura ? 3 : 0) }}</td>
               <td class="num">{{ num(i.volumeSuggested, 0) }}</td>
               <td class="num">{{ num(i.volumePotential, 0) }}</td>
               <td class="num">
@@ -522,7 +525,7 @@ const unitOf = (i) => i.unit || ''
           <v-spacer />
           <v-autocomplete
             v-if="editavel" v-model:search="produtoBusca" :items="produtos" item-title="name" return-object no-filter
-            placeholder="Buscar produto ou princípio ativo" density="compact" variant="outlined" rounded="lg" hide-details
+            placeholder="Buscar produto (nome ou código)" density="compact" variant="outlined" rounded="lg" hide-details
             prepend-inner-icon="mdi-magnify" style="max-width:420px" :model-value="null" @update:model-value="adicionarVt"
           />
         </div>

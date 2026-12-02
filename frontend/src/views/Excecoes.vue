@@ -4,6 +4,8 @@
 import { ref, onMounted } from 'vue'
 import api, { erroDe } from '../api'
 import { money, pct, data } from '../format'
+import { useVocab } from '../vocab'
+const { contexto } = useVocab()
 
 const rows = ref([])
 const decidir = ref({ show: false, r: null, aprovar: true, pct: null, motivo: '' })
@@ -34,7 +36,7 @@ async function confirmar() {
   <v-container fluid class="pa-6">
     <div class="text-h5 font-weight-bold mb-1">Exceções pendentes</div>
     <div class="text-medium-emphasis mb-4">
-      Pedidos de quem está abaixo de você na hierarquia. A exceção desce o piso da negociação abaixo da autonomia do consultor;
+      Pedidos de quem está abaixo de você na hierarquia. A exceção desce o piso da negociação abaixo da autonomia do vendedor;
       você aprova até o seu teto<template v-if="rows[0]?.myCapPct != null"> ({{ pct(rows[0].myCapPct) }})</template> — acima disso, deixe para o nível de cima.
       O teto da matriz (ajuste máximo) continua valendo.
     </div>
@@ -43,7 +45,7 @@ async function confirmar() {
         <thead><tr><th>Negociação</th><th>Cliente</th><th class="text-right">Negociado</th><th class="text-right">Pedido</th><th>Justificativa</th><th>Pedido por</th><th></th></tr></thead>
         <tbody>
           <tr v-for="r in rows" :key="r.id">
-            <td><router-link :to="{ name: 'negociar', params: { id: r.negotiation.id } }">#{{ r.negotiation.id }}</router-link> · {{ r.negotiation.culture }} {{ r.negotiation.season }}</td>
+            <td><router-link :to="{ name: 'negociar', params: { id: r.negotiation.id } }">#{{ r.negotiation.id }}</router-link> · {{ contexto(r.negotiation.culture, r.negotiation.season) }}</td>
             <td>{{ r.negotiation.client.name }}</td>
             <td class="num">{{ money(r.negotiation.negotiatedTotal, r.negotiation.currency) }}</td>
             <td class="num font-weight-bold">{{ pct(r.requestedPct) }}</td>

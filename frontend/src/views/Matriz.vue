@@ -6,8 +6,10 @@ import { ref, computed, onMounted } from 'vue'
 import api, { erroDe } from '../api'
 import { useAuth } from '../stores/auth'
 import { num, pct, data } from '../format'
+import { useVocab } from '../vocab'
 
 const auth = useAuth()
+const { periodo } = useVocab()
 const season = ref(null)
 const seasons = ref([])
 const canal = ref(null) // null = células que valem para todos os canais
@@ -81,7 +83,7 @@ const COR = { ATIVA: 'success', PROGRAMADA: 'info', INATIVA: 'grey', CANCELADA: 
         </div>
       </div>
       <v-spacer />
-      <v-select v-model="season" :items="seasons" label="Safra" density="compact" hide-details variant="outlined" rounded="lg" style="max-width:160px" @update:model-value="carregar" />
+      <v-select v-model="season" :items="seasons" :label="periodo" density="compact" hide-details variant="outlined" rounded="lg" style="max-width:160px" @update:model-value="carregar" />
       <v-select v-model="canal" :items="[{ title: 'Todos os canais', value: null }, ...cfg.channels.map((c) => ({ title: c.name, value: c.code }))]" label="Canal" density="compact" hide-details variant="outlined" rounded="lg" style="max-width:200px" />
       <v-switch v-model="historico" label="Histórico" color="primary" hide-details density="compact" @update:model-value="carregar" />
       <v-btn color="primary" prepend-icon="mdi-plus" @click="novaLinha(null)">Nova célula</v-btn>
@@ -134,7 +136,7 @@ const COR = { ATIVA: 'success', PROGRAMADA: 'info', INATIVA: 'grey', CANCELADA: 
 
     <v-dialog v-model="dialog.show" max-width="640">
       <v-card v-if="dialog.v" class="pa-4">
-        <v-card-title>Nova versão da célula · safra {{ season }}</v-card-title>
+        <v-card-title>Nova versão da célula · {{ periodo.toLowerCase() }} {{ season }}</v-card-title>
         <v-card-text>
           <v-row dense>
             <v-col cols="4"><v-select v-model="dialog.v.segment" :items="segmentos" label="Segmento do cliente" /></v-col>
