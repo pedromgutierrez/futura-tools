@@ -56,6 +56,17 @@ class Client
     #[ORM\Column(length: 32, nullable: true)]
     private ?string $channel = null;
 
+    /** Município (Futura: base da análise territorial "Lugares a Semear"). */
+    #[ORM\Column(length: 96, nullable: true)]
+    private ?string $city = null;
+
+    /**
+     * Volume dos últimos 12 meses na unidade da empresa (galões na Futura) — base do índice de
+     * segmentação quando a empresa segmenta por VOLUME (CompanySettings::segmentationBasis()).
+     */
+    #[ORM\Column(type: 'float', nullable: true)]
+    private ?float $volume12m = null;
+
     /** Consultor responsável pela carteira. */
     #[ORM\ManyToOne]
     private ?User $owner = null;
@@ -96,6 +107,10 @@ class Client
     public function getSegment(): ?string { return $this->segment; }
     public function setSegment(?string $v, string $source = self::SEGMENT_SOURCE_MANUAL): static { $this->segment = $v; $this->segmentSource = $source; return $this; }
     public function getSegmentSource(): string { return $this->segmentSource; }
+    public function getCity(): ?string { return $this->city; }
+    public function setCity(?string $v): static { $this->city = $v; return $this; }
+    public function getVolume12m(): ?float { return $this->volume12m; }
+    public function setVolume12m(?float $v): static { $this->volume12m = $v; return $this; }
     public function getOwner(): ?User { return $this->owner; }
     public function setOwner(?User $v): static { $this->owner = $v; return $this; }
 

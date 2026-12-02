@@ -21,8 +21,18 @@ echo "[entrypoint] sincronizando schema (doctrine:schema:update)…"
 php bin/console doctrine:schema:update --force --no-interaction || \
     echo "[entrypoint] schema:update adiado — rode manualmente depois (veja o erro acima)"
 
-# Empresa de demonstração (planilha Odin) — idempotente: não faz nada se já existir.
-if [ "${ZEUS_SEED_DEMO:-1}" = "1" ]; then
+# Futura Tintas — idempotente. Usa a base real (data/futura/seed.json, fora do git) se existir;
+# senão, a amostra anonimizada dos testes.
+if [ "${FUTURA_SEED:-1}" = "1" ]; then
+    if [ -f data/futura/seed.json ]; then
+        php bin/console app:futura:seed --no-interaction || echo "[entrypoint] seed Futura adiado (veja o erro acima)"
+    else
+        php bin/console app:futura:seed --amostra --no-interaction || echo "[entrypoint] seed Futura adiado (veja o erro acima)"
+    fi
+fi
+
+# Empresa de demonstração do agro (planilha Odin) — desligada por padrão neste repositório.
+if [ "${ZEUS_SEED_DEMO:-0}" = "1" ]; then
     php bin/console app:zeus:seed-demo --no-interaction || echo "[entrypoint] seed-demo adiado (veja o erro acima)"
 fi
 

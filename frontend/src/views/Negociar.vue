@@ -51,8 +51,11 @@ const pricesHidden = computed(() => !!result.value?.pricesHidden)
 const restricoes = computed(() => result.value?.context?.offer?.restrictions || {})
 const canais = computed(() => (manejo.value?.channels || []).map((c) => ({ title: c.name, value: c.code })))
 
-const seasons = computed(() => Object.keys(manejo.value?.areas || {}))
-const cultures = computed(() => Object.keys(manejo.value?.areas?.[form.season] || {}))
+// Agro: safra/cultura vêm da área do CRM. Sem cultura (Futura): períodos das listas de preço, cultura ''.
+const usaCultura = computed(() => manejo.value?.requireCulture ?? true)
+const rotuloPeriodo = computed(() => manejo.value?.periodLabel || 'Safra')
+const seasons = computed(() => (usaCultura.value ? Object.keys(manejo.value?.areas || {}) : manejo.value?.periods || []))
+const cultures = computed(() => (usaCultura.value ? Object.keys(manejo.value?.areas?.[form.season] || {}) : ['']))
 const ofertasDisponiveis = computed(() =>
   (manejo.value?.offers || []).filter((o) => o.season === form.season && o.culture === form.culture),
 )
@@ -80,7 +83,7 @@ async function escolherCliente(c, preserve = false) {
 }
 
 function aplicarDefaults() {
-  form.area = manejo.value?.areas?.[form.season]?.[form.culture] ?? null
+  form.area = usaCultura.value ? manejo.value?.areas?.[form.season]?.[form.culture] ?? null : null
   const of = ofertasDisponiveis.value.find((o) => o.enabled)
   form.offerId = of ? of.id : null
   form.priceListId = of?.priceListId || (manejo.value?.priceLists || []).find((l) => l.season === form.season)?.id || null
@@ -121,7 +124,7 @@ let tSim
 function simular() {
   clearTimeout(tSim)
   tSim = setTimeout(async () => {
-    if (!cliente.value || !form.season || !form.culture || !form.dueDate) return
+    if (!cliente.value || !form.season || (usaCultura.value && !form.culture) || !form.dueDate) return
     calculando.value = true
     erro.value = ''
     try {
@@ -311,19 +314,28 @@ const unitOf = (i) => i.unit || ''
         </v-col>
         <template v-if="manejo">
           <v-col cols="6" md="2">
-            <v-select v-model="form.season" :items="seasons" label="Safra" variant="outlined" rounded="lg" hide-details :disabled="!!negotiationId" />
+            <v-select v-model="form.season" :items="seasons" :label="rotuloPeriodo" variant="outlined" rounded="lg" hide-details :disabled="!!negotiationId" />
           </v-col>
-          <v-col cols="6" md="2">
-            <v-select v-model="form.culture" :items="cultures" label="Cultura" variant="outlined" rounded="lg" hide-details :disabled="!!negotiationId" />
-          </v-col>
-          <v-col cols="6" md="2">
-            <v-text-field v-model="form.area" label="Área (ha)" type="number" hide-details :disabled="!editavel" />
+          <template v-if="usaCultura">
+            <v-col cols="6" md="2">
+              <v-select v-model="form.culture" :items="cultures" label="Cultura" variant="outlined" rounded="lg" hide-details :disabled="!!negotiationId" />
+            </v-col>
+            <v-col cols="6" md="2">
+              <v-text-field v-model="form.area" label="Área (ha)" type="number" hide-details :disabled="!editavel" />
+            </v-col>
+          </template>
+          <v-col v-else cols="6" md="4" class="d-flex align-center">
+            <div>
+              <div class="text-caption text-medium-emphasis">Volume 12 meses</div>
+              <div class="text-body-2">{{ manejo.client.volume12m != null ? `${Math.round(manejo.client.volume12m).toLocaleString('pt-BR')} galões` : '—' }}
+                <span class="text-caption text-medium-emphasis">· {{ [manejo.client.city, manejo.client.state].filter(Boolean).join(' / ') }}</span></div>
+            </div>
           </v-col>
           <v-col cols="6" md="2" class="d-flex align-center">
             <div>
               <div class="text-caption text-medium-emphasis">Segmento do cliente</div>
               <v-chip color="primary" variant="flat" size="small">{{ manejo.client.segment || '—' }}</v-chip>
-              <span class="text-caption text-medium-emphasis ml-1">{{ manejo.client.segmentSource === 'CRM' ? 'via CRM' : 'manual' }}</span>
+              <span class="text-caption text-medium-emphasis ml-1">{{ manejo.client.segmentSource === 'CRM' ? (manejo.segmentationBasis === 'VOLUME' ? 'pelo volume' : 'via CRM') : 'manual' }}</span>
             </div>
           </v-col>
 

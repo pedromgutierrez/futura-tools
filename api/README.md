@@ -1,10 +1,10 @@
-# Zeus API (Symfony): precificação ultra-segmentada
+# Futura Tools API (Symfony)
 
-Zeus é o sucessor do **Odin** (Sinova/Liven) e do **SIM** (Adama). A planilha de origem nasceu na Bahia em 2008. O app usa a **mesma stack e as mesmas convenções** da plataforma XAgro e da XAgro Workflow: **Symfony 7, Doctrine ORM, lexik JWT, Docker (PHP 8.3/Apache e MySQL 8.4)**. As telas ficam em `zeus-frontend` (Vue 3 com Vuetify).
+API do Futura Tools: a precificação da Futura Tintas sobre o motor do **Zeus/Odin**. A stack é a mesma do Zeus e da XAgro Workflow: **Symfony 7, Doctrine ORM, lexik JWT, Docker (PHP 8.3/Apache e MySQL 8.4)**.
 
-O modelo é de **prestação de serviço em hub**. Cada empresa atendida (`Company`, por exemplo a Sinova) tem seus produtos, listas de preço, matriz cliente × produto e ofertas, e todas usam o mesmo motor.
+O que muda em relação ao Zeus está em `../docs/ESPECIFICACAO-FUTURA.md`. O motor e as regras herdadas estão em `../docs/ESPECIFICACAO-V2.md`.
 
-Regras e decisões do Rodrigo (04/11/2026): `../docs/ESPECIFICACAO-V2.md`.
+> As seções abaixo vieram do Zeus. Na Futura, a subida usa a **porta 8095**, cria a **Futura Tintas** (`app:futura:seed`) e só cria a demo do agro com `ZEUS_SEED_DEMO=1`.
 
 ## Rodar com Docker
 

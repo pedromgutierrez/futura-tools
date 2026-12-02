@@ -58,6 +58,64 @@ final class CompanySettings
         'cashBenefit' => ['mode' => self::AVISTA_DESLIGADO, 'pctBySeason' => []],
         // Hipótese 2: o ajuste máximo da célula é teto do desconto total sobre a lista.
         'capTotalDiscountAtMatrixMax' => true,
+        // ── Generalização para fora do agro (Futura Tintas) ──────────────────────────────────
+        // Base do índice de segmentação: AREA = Σ área × peso da cultura (Odin);
+        // VOLUME = volume comprado nos últimos 12 meses, na unidade da empresa (galões na Futura).
+        'segmentationBasis' => self::SEGMENTACAO_AREA,
+        // Negociação exige cultura? No agro sim (uma cultura por negociação); em tintas não existe.
+        'requireCulture' => true,
+        // Nome do período comercial na tela ("Safra" no agro; "Período" na Futura).
+        'periodLabel' => 'Safra',
+        // Previsão mínima de entrega (dias) por segmento de portfólio; ausente = 1 dia.
+        'minDeliveryDays' => ['FERTILIZANTES' => 20, 'SEMENTES' => 15, 'DEFENSIVOS' => 1, 'ESPECIALIDADES' => 1],
+    ];
+
+    public const SEGMENTACAO_AREA = 'AREA';
+    public const SEGMENTACAO_VOLUME = 'VOLUME';
+
+    /**
+     * Preset da FUTURA TINTAS (indústria de tintas imobiliárias que vende para revendas).
+     * Hipóteses iniciais tiradas da base de vendas jan–ago/2026 — tudo [confirmar com a Futura]:
+     *  - segmentos por galões/ano (anualizado): mediana ≈ 2,9 mil, p90 ≈ 22,5 mil;
+     *  - classes = posicionamento da linha (as margens de referência ficam em branco até termos custo);
+     *  - hierarquia = negociador (representante) → supervisor → gerente → diretor.
+     */
+    public const PRESET_FUTURA = [
+        'clientSegments' => [
+            ['code' => 'BRONZE', 'name' => 'Bronze', 'minIndex' => 0],
+            ['code' => 'PRATA', 'name' => 'Prata', 'minIndex' => 1000],
+            ['code' => 'OURO', 'name' => 'Ouro', 'minIndex' => 5000],
+            ['code' => 'DIAMANTE', 'name' => 'Diamante', 'minIndex' => 15000],
+            ['code' => 'PLATINA', 'name' => 'Platina', 'minIndex' => 40000],
+            ['code' => 'KEY', 'name' => 'Key account', 'minIndex' => null],
+        ],
+        'cultureWeights' => [],
+        'productClasses' => [
+            ['code' => 'PREMIUM', 'name' => 'Premium', 'referenceMarginPct' => null],
+            ['code' => 'STANDARD', 'name' => 'Standard', 'referenceMarginPct' => null],
+            ['code' => 'ECONOMICA', 'name' => 'Econômica', 'referenceMarginPct' => null],
+            ['code' => 'COMPLEMENTO', 'name' => 'Complementos (massas, seladores, fundos)', 'referenceMarginPct' => null],
+            ['code' => 'ESPECIAL', 'name' => 'Especialidades (piso, texturas, esmaltes, vernizes)', 'referenceMarginPct' => null],
+        ],
+        'roles' => [
+            ['code' => 'NEGOCIADOR', 'name' => 'Negociador', 'exceptionCapPct' => 0],
+            ['code' => 'SUPERVISOR', 'name' => 'Supervisor', 'exceptionCapPct' => 2],
+            ['code' => 'GERENTE', 'name' => 'Gerente comercial', 'exceptionCapPct' => 4],
+            ['code' => 'DIRETOR', 'name' => 'Diretor', 'exceptionCapPct' => 8],
+        ],
+        'channels' => [
+            ['code' => 'REVENDA', 'name' => 'Revenda de tintas / material de construção'],
+            ['code' => 'DISTRIBUIDOR', 'name' => 'Distribuidor'],
+            ['code' => 'CONSTRUTORA', 'name' => 'Construtora / obra'],
+        ],
+        'portfolioSegments' => ['TINTAS', 'COMPLEMENTOS', 'TEXTURAS', 'ESMALTES', 'ESPECIALIDADES'],
+        'autonomyMode' => self::AUTONOMIA_CASCATA,
+        'cashBenefit' => ['mode' => self::AVISTA_FIXO_SAFRA, 'pctBySeason' => []],
+        'capTotalDiscountAtMatrixMax' => true,
+        'segmentationBasis' => self::SEGMENTACAO_VOLUME,
+        'requireCulture' => false,
+        'periodLabel' => 'Período',
+        'minDeliveryDays' => [],
     ];
 
     /** @param array<string, mixed> $data */
@@ -81,6 +139,12 @@ final class CompanySettings
     public static function defaults(): self
     {
         return new self(self::DEFAULTS);
+    }
+
+    /** Configuração inicial da Futura Tintas (ver PRESET_FUTURA). */
+    public static function futura(): self
+    {
+        return self::fromArray(self::PRESET_FUTURA);
     }
 
     /** @return array<string, mixed> */
@@ -131,6 +195,17 @@ final class CompanySettings
                 $p[] = "Peso inválido para a cultura {$c}.";
             }
         }
+        if (!\in_array($this->data['segmentationBasis'], [self::SEGMENTACAO_AREA, self::SEGMENTACAO_VOLUME], true)) {
+            $p[] = 'Base de segmentação inválida (AREA ou VOLUME).';
+        }
+        if ($this->data['segmentationBasis'] === self::SEGMENTACAO_AREA && !$this->data['cultureWeights']) {
+            $p[] = 'Segmentação por área exige o peso de ao menos uma cultura.';
+        }
+        foreach ((array) $this->data['minDeliveryDays'] as $seg => $d) {
+            if (!is_numeric($d) || $d < 0) {
+                $p[] = "Prazo mínimo de entrega inválido para {$seg}.";
+            }
+        }
         return $p;
     }
 
@@ -147,6 +222,16 @@ final class CompanySettings
     public function cashBenefitMode(): string { return $this->data['cashBenefit']['mode']; }
     /** @return array<string, float> */
     public function cultureWeights(): array { return array_map('floatval', $this->data['cultureWeights']); }
+
+    public function segmentationBasis(): string { return $this->data['segmentationBasis']; }
+    public function requiresCulture(): bool { return (bool) $this->data['requireCulture']; }
+    public function periodLabel(): string { return (string) $this->data['periodLabel']; }
+    /** @return list<string> */
+    public function portfolioSegments(): array { return array_values((array) $this->data['portfolioSegments']); }
+    public function minDeliveryDays(?string $portfolioSegment): int
+    {
+        return (int) ($this->data['minDeliveryDays'][$portfolioSegment ?? ''] ?? 1);
+    }
 
     public function hasRole(string $code): bool { return \in_array($code, $this->roleChain(), true); }
 

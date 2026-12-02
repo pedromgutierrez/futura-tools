@@ -32,7 +32,7 @@ function logout() {
       <v-app-bar color="surface" elevation="0" height="70" class="px-2 xa-appbar">
         <div class="pa-2 d-flex align-center">
           <img src="/favicon.svg" alt="Zeus" height="36" />
-          <span class="ml-2 zeus-wordmark">Zeus</span>
+          <span class="ml-2 zeus-wordmark">Futura Tools</span>
           <span class="text-medium-emphasis ml-2 d-none d-sm-inline" style="font-weight:500">· Precificação</span>
         </div>
 

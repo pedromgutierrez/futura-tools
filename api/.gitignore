@@ -19,3 +19,8 @@
 .phpunit.result.cache
 ###< phpunit/phpunit ###
 /tools/odin-parity/__pycache__/
+
+# Dados reais da Futura (clientes, telefones, volumes): nunca versionar
+/data/futura/
+*.xlsx
+/tools/futura/__pycache__/

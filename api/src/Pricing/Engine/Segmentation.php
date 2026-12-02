@@ -36,6 +36,18 @@ final class Segmentation
         return $idx;
     }
 
+    /**
+     * Índice por VOLUME (Futura Tintas): volume comprado em 12 meses, na unidade da empresa (galões).
+     * Com menos de 12 meses de histórico, anualiza: volume × 12 ÷ meses observados.
+     */
+    public static function volumeIndex(float $volume, int $monthsObserved = 12): float
+    {
+        if ($monthsObserved <= 0) {
+            throw new PricingException('Período de histórico de volume inválido.');
+        }
+        return max(0.0, $volume) * 12 / $monthsObserved;
+    }
+
     /** @param list<array{segment: string, min: float|int}> $bands */
     public static function segmentFor(float $index, array $bands = self::DEFAULT_BANDS): string
     {

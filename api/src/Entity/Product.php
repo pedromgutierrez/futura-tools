@@ -72,9 +72,13 @@ class Product
     public function getProductClass(): string { return $this->productClass; }
     public function setProductClass(string $v): static { $this->productClass = $v; return $this; }
     public function getPortfolioSegment(): ?string { return $this->portfolioSegment; }
+    /**
+     * O segmento de portfólio é da configuração da empresa (CompanySettings::portfolioSegments());
+     * SEGMENTS é só o padrão do agro. Aqui valida apenas o formato.
+     */
     public function setPortfolioSegment(?string $v): static
     {
-        if ($v !== null && !\in_array($v, self::SEGMENTS, true)) {
+        if ($v !== null && (trim($v) === '' || mb_strlen($v) > 16)) {
             throw new \InvalidArgumentException("Segmento de portfólio inválido: $v");
         }
         $this->portfolioSegment = $v;

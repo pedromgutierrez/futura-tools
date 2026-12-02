@@ -1,7 +1,7 @@
 {
     "type": "project",
     "license": "proprietary",
-    "description": "Zeus — precificação ultra-segmentada de insumos agrícolas (sucessor do Odin). Mesma stack e convenções da plataforma XAgro / XAgro Workflow (Symfony 7 + Doctrine).",
+    "description": "Futura Tools — precificação e inteligência comercial da Futura Tintas, construído sobre o motor do Zeus/Odin (Symfony 7 + Doctrine).",
     "minimum-stability": "stable",
     "prefer-stable": true,
     "require": {

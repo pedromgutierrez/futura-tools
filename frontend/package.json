@@ -1,10 +1,10 @@
 {
-  "name": "zeus-frontend",
+  "name": "futura-tools-frontend",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5185",
+    "dev": "vite --port 5189",
     "build": "vite build",
     "preview": "vite preview"
   },

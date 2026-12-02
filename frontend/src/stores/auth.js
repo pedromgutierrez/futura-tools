@@ -13,8 +13,8 @@ function payload(token) {
 
 export const useAuth = defineStore('auth', {
   state: () => ({
-    token: localStorage.getItem('zeus_token') || '',
-    email: localStorage.getItem('zeus_email') || '',
+    token: localStorage.getItem('futura_token') || '',
+    email: localStorage.getItem('futura_email') || '',
     me: null,
   }),
   getters: {
@@ -33,8 +33,8 @@ export const useAuth = defineStore('auth', {
       const { data } = await api.post('/api/login_check', { email, password })
       this.token = data.token
       this.email = email
-      localStorage.setItem('zeus_token', data.token)
-      localStorage.setItem('zeus_email', email)
+      localStorage.setItem('futura_token', data.token)
+      localStorage.setItem('futura_email', email)
       await this.loadMe(true)
     },
     async loadMe(force = false) {
@@ -46,8 +46,8 @@ export const useAuth = defineStore('auth', {
       this.token = ''
       this.email = ''
       this.me = null
-      localStorage.removeItem('zeus_token')
-      localStorage.removeItem('zeus_email')
+      localStorage.removeItem('futura_token')
+      localStorage.removeItem('futura_email')
     },
   },
 })

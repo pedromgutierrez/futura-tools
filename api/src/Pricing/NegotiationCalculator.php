@@ -11,6 +11,7 @@ use App\Entity\Offer;
 use App\Entity\PriceList;
 use App\Entity\PriceListItem;
 use App\Entity\User;
+use App\Pricing\Config\CompanySettings;
 use App\Pricing\Engine\Negotiation as NegotiationRules;
 use App\Pricing\Engine\OfferPricing;
 use App\Pricing\Engine\PriceMatrix;
@@ -56,8 +57,10 @@ final class NegotiationCalculator
         $culture = (string) ($req['culture'] ?? $offer?->getCulture() ?? '');
         $payment = (string) ($req['payment'] ?? TimeValue::A_PRAZO);
         $dueDate = (string) ($req['dueDate'] ?? '');
-        if (!$season || !$culture || !$dueDate) {
-            throw new PricingException('Informe safra, cultura e data de vencimento.');
+        if (!$season || !$dueDate || ($cfg->requiresCulture() && !$culture)) {
+            throw new PricingException($cfg->requiresCulture()
+                ? 'Informe safra, cultura e data de vencimento.'
+                : sprintf('Informe %s e data de vencimento.', mb_strtolower($cfg->periodLabel())));
         }
         $channel = ($req['channel'] ?? null) ?: ($client->getChannel() ?? ($cfg->channelCodes()[0] ?? null));
         if ($channel !== null && !\in_array($channel, $cfg->channelCodes(), true)) {
@@ -80,13 +83,16 @@ final class NegotiationCalculator
 
         $segment = $client->getSegment();
         if (!$segment) {
-            throw new PricingException('Cliente sem segmento: cadastre a área plantada por cultura da safra (ou informe o segmento).');
+            throw new PricingException($cfg->segmentationBasis() === CompanySettings::SEGMENTACAO_VOLUME
+                ? 'Cliente sem segmento: importe o volume dos últimos 12 meses (ou informe o segmento).'
+                : 'Cliente sem segmento: cadastre a área plantada por cultura da safra (ou informe o segmento).');
         }
 
+        // Sem cultura (tintas), a condição financeira é a "geral" do período: culture = ''.
         $term = $this->em->getRepository(FinancialTerm::class)->findOneBy(
             ['company' => $company, 'season' => $season, 'culture' => $culture, 'currency' => $priceList->getCurrency(), 'valid' => true]);
         if (!$term) {
-            throw new PricingException("Sem condição financeira para {$culture} {$season} em {$priceList->getCurrency()}.");
+            throw new PricingException(trim("Sem condição financeira para {$culture} {$season} em {$priceList->getCurrency()}."));
         }
         if ($term->getMaxDueDate() && $dueDate > $term->getMaxDueDate()->format('Y-m-d') && $payment !== TimeValue::A_VISTA) {
             throw new PricingException('Prazo superior ao permitido para a cultura — ajuste o vencimento.');
@@ -175,7 +181,7 @@ final class NegotiationCalculator
         $interestFactor = 1 + TimeValue::fractionUntil($ctx['financial'], $dueDate);
         foreach ($lines as &$l) {
             $l['margin'] = NegotiationRules::lineMargin($l, $interestFactor);
-            $l['minDeliveryDays'] = NegotiationRules::MIN_DELIVERY_DAYS[$l['portfolioSegment'] ?? ''] ?? 1;
+            $l['minDeliveryDays'] = $cfg->minDeliveryDays($l['portfolioSegment'] ?? null);
         }
         unset($l);
 

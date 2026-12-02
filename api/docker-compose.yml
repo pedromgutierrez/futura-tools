@@ -1,30 +1,30 @@
-# Ambiente Docker do Zeus — mesmo desenho da XAgro Workflow (app PHP/Apache + MySQL 8.4).
-# Portas deslocadas (8091/3317) para rodar lado a lado com a Workflow (8081/3307).
+# Ambiente Docker do Futura Tools — mesmo desenho do Zeus/Odin (app PHP/Apache + MySQL 8.4).
+# Portas próprias (8095/3321) para rodar lado a lado com o Zeus (8091/3317) e a Workflow (8081/3307).
 services:
   mysql:
     image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: zeus
-      MYSQL_USER: zeus
-      MYSQL_PASSWORD: zeus
-    ports: ["3317:3306"]
+      MYSQL_DATABASE: futura
+      MYSQL_USER: futura
+      MYSQL_PASSWORD: futura
+    ports: ["3321:3306"]
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uzeus", "-pzeus"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ufutura", "-pfutura"]
       interval: 5s
       timeout: 5s
       retries: 20
 
   app:
     build: .
-    ports: ["8091:80"]
+    ports: ["8095:80"]
     depends_on:
       mysql:
         condition: service_healthy
     environment:
-      DATABASE_URL: "mysql://zeus:zeus@mysql:3306/zeus?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://futura:futura@mysql:3306/futura?serverVersion=8.4&charset=utf8mb4"
       APP_ENV: dev
     volumes:
       - ./:/var/www/html
@@ -39,7 +39,7 @@ services:
       mysql:
         condition: service_healthy
     environment:
-      DATABASE_URL: "mysql://zeus:zeus@mysql:3306/zeus?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://futura:futura@mysql:3306/futura?serverVersion=8.4&charset=utf8mb4"
       APP_ENV: dev
       TZ: America/Sao_Paulo
     volumes:

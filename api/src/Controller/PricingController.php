@@ -81,11 +81,21 @@ class PricingController extends ApiController
             'monthlyInterestPct' => $t->getMonthlyInterestPct(),
         ], $this->em->getRepository(FinancialTerm::class)->findBy(['company' => $company, 'valid' => true]));
 
+        $cfg = $company->settings();
+        // Sem cultura (tintas): os períodos negociáveis vêm das listas de preço vigentes, não da área do CRM.
+        $periods = array_values(array_unique(array_column($lists, 'season')));
+        rsort($periods);
+
         return new JsonResponse([
             'client' => ['id' => $client->getId(), 'name' => $client->getName(), 'segment' => $client->getSegment(),
                 'segmentSource' => $client->getSegmentSource(), 'regional' => $client->getRegional(), 'state' => $client->getState(),
+                'city' => $client->getCity(), 'volume12m' => $client->getVolume12m(),
                 'channel' => $client->getChannel()],
-            'channels' => $company->settings()->toArray()['channels'],
+            'requireCulture' => $cfg->requiresCulture(),
+            'periodLabel' => $cfg->periodLabel(),
+            'segmentationBasis' => $cfg->segmentationBasis(),
+            'periods' => $periods,
+            'channels' => $cfg->toArray()['channels'],
             'areas' => $areas,
             'offers' => $offers,
             'priceLists' => $lists,

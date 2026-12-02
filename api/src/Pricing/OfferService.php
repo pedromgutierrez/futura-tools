@@ -116,14 +116,16 @@ final class OfferService
     public function problemsToActivate(Offer $o): array
     {
         $p = [];
-        if (!$o->getName() || !$o->getCulture() || !$o->getSeason()) { $p[] = 'Preencha nome, cultura e safra.'; }
+        $cfg = $o->getCompany()->settings();
+        if (!$o->getName() || !$o->getSeason() || ($cfg->requiresCulture() && !$o->getCulture())) {
+            $p[] = $cfg->requiresCulture() ? 'Preencha nome, cultura e safra.' : 'Preencha nome e ' . mb_strtolower($cfg->periodLabel()) . '.';
+        }
         if (!$o->getValidFrom() || !$o->getValidTo()) { $p[] = 'Informe o período de vigência.'; }
         if (!$o->getPriceList()) { $p[] = 'Selecione a lista de preços.'; }
         if (!$o->getRegionals()) { $p[] = 'Selecione ao menos uma regional.'; }
         if (!$o->getPaymentModalities()) { $p[] = 'Selecione ao menos uma modalidade de pagamento.'; }
         if ($o->getItems()->isEmpty()) { $p[] = 'A oferta precisa de ao menos um item.'; }
 
-        $cfg = $o->getCompany()->settings();
         foreach ($o->getChannels() as $ch) {
             if (!\in_array($ch, $cfg->channelCodes(), true)) { $p[] = "Canal {$ch} não existe na configuração da empresa."; }
         }
