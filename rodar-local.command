@@ -37,6 +37,8 @@ curl -fsS http://localhost:8095/health >/dev/null 2>&1 && echo "✓ API no ar" |
 
 # Garante tabelas e a Futura (idempotente: se a empresa já existe, o seed não faz nada).
 echo "▶ garantindo o banco e a Futura Tintas…"
+(cd api && docker compose exec -T app sh -c '[ -f config/jwt/private.pem ] || php bin/console lexik:jwt:generate-keypair --skip-if-exists --no-interaction') > "$LOG/jwt.log" 2>&1 \
+  && echo "✓ chaves de login ok" || { echo "✗ falha nas chaves de login (log em .local-logs/jwt.log)"; read -k1 "?Enter para fechar"; exit 1; }
 (cd api && docker compose exec -T app php bin/console doctrine:schema:update --force --no-interaction) > "$LOG/schema.log" 2>&1 \
   && echo "✓ tabelas ok" || { echo "✗ falha ao criar as tabelas (log em .local-logs/schema.log)"; read -k1 "?Enter para fechar"; exit 1; }
 SEED_ARGS=""; [ -f api/data/futura/seed.json ] || SEED_ARGS="--amostra"
