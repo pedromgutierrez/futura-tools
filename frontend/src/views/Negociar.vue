@@ -232,13 +232,15 @@ const PORTES = ['', 'microempresa', 'pequeno porte', 'médio ou grande porte']
 const TIPOS = { T: 'loja de tintas', M: 'material de construção' }
 
 // ── venda transacional
-let tProd
-watch(produtoBusca, (q) => {
-  clearTimeout(tProd)
-  tProd = setTimeout(async () => {
-    produtos.value = (await api.get('/api/products', { params: { q } })).data
-  }, 250)
-})
+// catálogo inteiro (poucas centenas de itens): carrega uma vez e filtra na tela
+async function carregarProdutos() {
+  if (!produtos.value.length) produtos.value = (await api.get('/api/products', { params: { todos: 1 } })).data
+}
+const filtroProduto = (_v, q, item) => {
+  const t = (q || '').toLowerCase().trim()
+  const p = item?.raw || {}
+  return !t || `${p.name} ${p.code}`.toLowerCase().includes(t)
+}
 function adicionarVt(p) {
   if (!p) return
   if (vt.value.some((v) => v.productId === String(p.id))) {
@@ -414,6 +416,7 @@ const unitOf = (i) => i.unit || ''
       <v-autocomplete
         v-model="cliente" v-model:search="clienteBusca" :items="clientes" item-title="name" return-object autofocus
         placeholder="Nome, CNPJ ou código do cliente" prepend-inner-icon="mdi-account-search-outline" no-filter hide-details
+        :no-data-text="clienteBusca ? 'Nenhum cliente encontrado' : 'Digite para buscar'"
         style="max-width:640px" @update:model-value="(c) => { escolherCliente(c); simular() }"
       >
         <template #item="{ props, item }">
@@ -487,8 +490,9 @@ const unitOf = (i) => i.unit || ''
             <v-btn size="small" variant="text" :prepend-icon="detalhes ? 'mdi-eye-off-outline' : 'mdi-eye-outline'" @click="detalhes = !detalhes">{{ detalhes ? 'Menos colunas' : 'Mais detalhes' }}</v-btn>
           </div>
           <v-autocomplete
-            v-if="editavel" v-model:search="produtoBusca" :items="produtos" :item-title="(p) => `${p.name} · ${p.code}`" return-object no-filter
+            v-if="editavel" v-model:search="produtoBusca" :items="produtos" :item-title="(p) => `${p.name} · ${p.code}`" return-object :custom-filter="filtroProduto"
             placeholder="Adicionar produto: digite o nome ou código" prepend-inner-icon="mdi-plus" hide-details class="mb-3"
+            no-data-text="Nenhum produto com esse nome ou código" @focus="carregarProdutos"
             :model-value="null" @update:model-value="adicionarVt"
           />
 

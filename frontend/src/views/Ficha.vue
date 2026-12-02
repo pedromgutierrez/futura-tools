@@ -32,6 +32,9 @@ async function carregar() {
 }
 watch(() => route.params.id, carregar, { immediate: true })
 
+async function sugestoes() {
+  if (!opcoes.value.length) opcoes.value = (await api.get('/api/clients', { params: { carteira: 1 } })).data.slice(0, 30)
+}
 let t
 watch(busca, (q) => {
   clearTimeout(t)
@@ -71,10 +74,11 @@ const fone = (x) => (x && x.length >= 10 ? `(${x.slice(0, 2)}) ${x.slice(2, -4)}
       <div class="text-medium-emphasis mb-4">Busque pelo nome, CNPJ ou código ERP. Também dá para abrir pela Carteira ou pelo Mapa.</div>
       <v-autocomplete
         v-model:search="busca" :items="opcoes" item-title="name" item-value="id" :loading="buscando" no-filter autofocus
-        label="Cliente" variant="outlined" rounded="lg" prepend-inner-icon="mdi-magnify" @update:model-value="abrir"
+        label="Cliente" variant="outlined" rounded="lg" prepend-inner-icon="mdi-magnify" @update:model-value="abrir" @focus="sugestoes"
+        :no-data-text="busca && busca.length >= 2 ? 'Nenhum cliente encontrado' : 'Digite ao menos 2 letras'"
       >
         <template #item="{ props, item }">
-          <v-list-item v-bind="props" :subtitle="[item.raw.erpCode, item.raw.city, item.raw.state].filter(Boolean).join(' · ')" />
+          <v-list-item v-bind="props" :subtitle="[item.raw.erpCode, item.raw.city, item.raw.state, item.raw.volume12m ? `${Math.round(item.raw.volume12m).toLocaleString('pt-BR')} gal/ano` : ''].filter(Boolean).join(' · ')" />
         </template>
       </v-autocomplete>
     </v-card>
