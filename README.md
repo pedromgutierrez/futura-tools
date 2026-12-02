@@ -9,15 +9,19 @@ Plataforma de precificação e inteligência comercial da **Futura Tintas**. Foi
 | `frontend/` | Vue 3 + Vuetify |
 | `docs/` | `ESPECIFICACAO-FUTURA.md` (o que muda para tintas), `ESPECIFICACAO-V2.md` (motor) e `historico/` |
 
-> **Estado (02/12/2026):**
-> - Segmentação por volume, taxonomia de tintas, negociação sem cultura e seed a partir da base de vendas jan–ago/2026.
-> - **Preços, custos e matriz ainda são DEMO.** A base de vendas não traz preço (ver `docs/ESPECIFICACAO-FUTURA.md` §5 e §7).
+> **Estado (02/12/2026, v0.2):**
+> - **Precificação:** preço de referência e custo reais (artifact "Novos clientes"), índice de preço por perfil do cliente, margem do pedido 25%/30% sobre a receita líquida, massa com desconto livre e kits de entrada.
+> - **Carteira:** situação de recompra por cliente.
+> - **Mapa de expansão:** municípios, regiões e 170 mil lojas do CNPJ.
+> - **Deploy na VPS** pronto (`docs/DEPLOY.md`).
+> - **Ainda DEMO:** tetos da matriz por volume, autonomia por papel e juros. Ver `docs/ESPECIFICACAO-FUTURA.md` §5 e §7.
 
 ## Rodar
 
 ```bash
-# opcional: base real (fica fora do git). Sem ela, a subida usa a amostra anonimizada.
+# opcional: dados reais (ficam fora do git). Sem eles, a subida usa as amostras dos testes.
 cd api && python3 tools/futura/build_seed.py ~/Downloads/Vendas_2026.xlsx
+python3 tools/futura/extract_artifact.py ~/Downloads/Futura_Tintas___Novos_clientes.html
 
 cd api && docker compose up -d --build      # API em :8095, cria a Futura Tintas
 cd frontend && npm install && npm run dev   # telas em :5189
@@ -31,10 +35,16 @@ Os logins são `pricing@`, `negociador@`, `supervisor@`, `gerente@` e `diretor@f
 docker compose exec app php bin/phpunit tests/Pricing
 ```
 
-Os testes do motor do Zeus continuam (paridade com a planilha Odin). `FuturaTest` cobre:
-- o preset da Futura;
-- a segmentação por volume;
-- a venda transacional de ponta a ponta com a amostra anonimizada.
+Os testes do motor do Zeus continuam (paridade com a planilha Odin). Testes da Futura:
+- `FuturaTest`: preset, segmentação por volume e venda de ponta a ponta;
+- `FuturaPrecoTest`: índice de preço, margem do pedido, massa e carga do artifact;
+- `FuturaKitsTest`: kits de entrada.
+
+As amostras de `tests/Pricing/fixtures/` são anonimizadas (base de vendas) ou **sintéticas** (preço, custo e política).
+
+## Produção
+
+`docs/DEPLOY.md` cobre a VPS Hostinger: Docker Compose, Caddy com HTTPS, backup diário e `app:futura:atualizar` para dados novos.
 
 ## Trazer correções do motor (Zeus)
 

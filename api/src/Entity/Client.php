@@ -67,6 +67,26 @@ class Client
     #[ORM\Column(type: 'float', nullable: true)]
     private ?float $volume12m = null;
 
+    /** Código IBGE do município (liga o cliente ao mapa de mercado). */
+    #[ORM\Column(nullable: true)]
+    private ?int $cityCode = null;
+
+    /** Tipo de loja (Futura): T = loja de tintas, M = material de construção — base do índice de preço. */
+    #[ORM\Column(length: 2, nullable: true)]
+    private ?string $storeType = null;
+
+    /** Porte da Receita: 1 = microempresa, 2 = pequeno porte, 3 = médio ou grande. */
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $porte = null;
+
+    /** Situação de recompra: Abastecido | Hora de ligar | Risco de parar | Comprou 1 vez | Novo. */
+    #[ORM\Column(length: 24, nullable: true)]
+    private ?string $purchaseStatus = null;
+
+    /** Código do negociador no ERP (enquanto o negociador não tem usuário no sistema). */
+    #[ORM\Column(length: 16, nullable: true)]
+    private ?string $negotiatorCode = null;
+
     /** Consultor responsável pela carteira. */
     #[ORM\ManyToOne]
     private ?User $owner = null;
@@ -111,6 +131,16 @@ class Client
     public function setCity(?string $v): static { $this->city = $v; return $this; }
     public function getVolume12m(): ?float { return $this->volume12m; }
     public function setVolume12m(?float $v): static { $this->volume12m = $v; return $this; }
+    public function getCityCode(): ?int { return $this->cityCode; }
+    public function setCityCode(?int $v): static { $this->cityCode = $v; return $this; }
+    public function getStoreType(): ?string { return $this->storeType; }
+    public function setStoreType(?string $v): static { $this->storeType = $v; return $this; }
+    public function getPorte(): ?int { return $this->porte; }
+    public function setPorte(?int $v): static { $this->porte = $v; return $this; }
+    public function getPurchaseStatus(): ?string { return $this->purchaseStatus; }
+    public function setPurchaseStatus(?string $v): static { $this->purchaseStatus = $v; return $this; }
+    public function getNegotiatorCode(): ?string { return $this->negotiatorCode; }
+    public function setNegotiatorCode(?string $v): static { $this->negotiatorCode = $v; return $this; }
     public function getOwner(): ?User { return $this->owner; }
     public function setOwner(?User $v): static { $this->owner = $v; return $this; }
 

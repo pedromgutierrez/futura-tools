@@ -5,7 +5,7 @@ import { useAuth } from '../stores/auth'
 
 const auth = useAuth()
 const router = useRouter()
-const email = ref('pricing@zeus.demo')
+const email = ref('')
 const password = ref('')
 const loading = ref(false)
 const erro = ref('')
@@ -29,9 +29,9 @@ async function entrar() {
     <v-row justify="center" align="center">
       <v-col cols="12" sm="8" md="4">
         <div class="text-center mb-6">
-          <img src="/favicon.svg" alt="Zeus" height="56" class="mb-2" />
-          <div class="text-h5 font-weight-bold" style="color:#149d80">Zeus</div>
-          <div class="text-medium-emphasis">Precificação ultra-segmentada</div>
+          <img src="/favicon.svg" alt="Futura Tools" height="56" class="mb-2" />
+          <div class="text-h5 font-weight-bold" style="color:#149d80">Futura Tools</div>
+          <div class="text-medium-emphasis">Precificação e expansão · Futura Tintas</div>
         </div>
         <v-card elevation="0" class="pa-6">
           <v-form @submit.prevent="entrar">

@@ -14,6 +14,7 @@ use App\Entity\User;
 use App\Pricing\Config\CompanySettings;
 use App\Pricing\Engine\Negotiation as NegotiationRules;
 use App\Pricing\Engine\OfferPricing;
+use App\Pricing\Engine\OrderMargin;
 use App\Pricing\Engine\PriceMatrix;
 use App\Pricing\Engine\TimeValue;
 use App\Pricing\Engine\PricingException;
@@ -31,7 +32,7 @@ use Doctrine\ORM\EntityManagerInterface;
  *   clientId, offerId|null, priceListId?, season, culture, channel?, dueDate (Y-m-d; à vista = data
  *   do pagamento), payment, area? (ha da cultura — sobrepõe a área do CRM, propriedades selecionadas),
  *   items?: [{code, volume?, negotiatedPrice?}]                      ← linhas da oferta
- *   transactional?: [{productId, volume, negotiatedPrice?}]           ← linhas VT
+ *   transactional?: [{productId, volume, negotiatedPrice? | discountPct?}] ← linhas VT
  *   negotiatedTotal?
  * A exceção aprovada (%) não vem da tela: é da negociação salva (`$exceptionPct`).
  */
@@ -102,14 +103,23 @@ final class NegotiationCalculator
             static fn (ClientProductMatrixEntry $e) => $e->toEngine(),
             $this->matrixRepo->vigentes($company, $season, $today),
         ));
-        $products = array_map(static fn (PriceListItem $i) => $i->toEngine(), $priceList->getItems()->toArray());
+        $products = array_map(static function (PriceListItem $i) use ($cfg) {
+            $p = $i->toEngine();
+            $free = $cfg->freeDiscountPct($i->getProduct()->getCode());
+            if ($free !== null) {
+                $p['freeDiscountMaxPct'] = $free;
+            }
+            return $p;
+        }, $priceList->getItems()->toArray());
         $productsById = array_column($products, null, 'productId');
 
         $area = isset($req['area']) && $req['area'] !== '' && $req['area'] !== null
             ? (float) $req['area']
             : (float) ($req['areaByCulture'][$culture] ?? $client->areaByCulture($season)[$culture] ?? 0);
         $role = $user->getCommercialRole();
+        $index = $cfg->priceIndexFor($client->getStoreType(), $client->getPorte(), $client->getState());
         $ctx = [
+            'listPriceFactor' => $index['factor'],
             'segment' => $segment,
             'channel' => $channel,
             'role' => $role,
@@ -170,7 +180,12 @@ final class NegotiationCalculator
             $line = NegotiationRules::transactionalLine($productsById[$pid], (float) $t['volume'], $matrix, $ctx);
             if (isset($t['negotiatedPrice']) && $t['negotiatedPrice'] !== '' && $t['negotiatedPrice'] !== null) {
                 $line['negotiatedPrice'] = (float) $t['negotiatedPrice'];
+            } elseif (isset($t['discountPct']) && $t['discountPct'] !== '' && $t['discountPct'] !== null) {
+                // Desconto em % sobre a lista (simulador do artifact e kits de entrada).
+                $line['negotiatedPrice'] = $line['listPrice'] * (1 - (float) $t['discountPct'] / 100);
             }
+            $line['discountPct'] = $line['listPrice'] > 0 ? 100 * (1 - $line['negotiatedPrice'] / $line['listPrice']) : 0.0;
+            $line['code'] = $productsById[$pid]['code'] ?? null;
             $lines[] = $line;
         }
 
@@ -180,14 +195,26 @@ final class NegotiationCalculator
 
         $interestFactor = 1 + TimeValue::fractionUntil($ctx['financial'], $dueDate);
         foreach ($lines as &$l) {
-            $l['margin'] = NegotiationRules::lineMargin($l, $interestFactor);
+            $l['margin'] = NegotiationRules::lineMargin($l, $interestFactor, $cfg->netRevenueTaxPct());
             $l['minDeliveryDays'] = $cfg->minDeliveryDays($l['portfolioSegment'] ?? null);
         }
         unset($l);
 
+        $issues = NegotiationRules::validate($lines, $dueDate, $today->format('Y-m-d'));
+        $orderMargin = null;
+        if (($om = $cfg->orderMargin()) && $lines) {
+            $orderMargin = OrderMargin::evaluate($lines, $interestFactor, $cfg->netRevenueTaxPct(), $om['minPct'], $om['idealPct']);
+            if ($orderMargin['status'] === OrderMargin::ABAIXO && $exceptionPct <= 0) {
+                $issues[] = ['code' => 'MARGEM_PEDIDO_ABAIXO', 'message' => 'Pedido abaixo da margem mínima: some produtos, reduza descontos ou peça exceção'];
+            }
+        }
+
         return [
             'context' => [
-                'client' => ['id' => $client->getId(), 'name' => $client->getName(), 'segment' => $segment, 'segmentSource' => $client->getSegmentSource()],
+                'client' => ['id' => $client->getId(), 'name' => $client->getName(), 'segment' => $segment, 'segmentSource' => $client->getSegmentSource(),
+                    'state' => $client->getState(), 'storeType' => $client->getStoreType(), 'porte' => $client->getPorte()],
+                'priceIndex' => $index,
+                'icmsFactor' => $cfg->icmsFactor($client->getState()),
                 'offer' => $offer ? ['id' => $offer->getId(), 'name' => $offer->getName(), 'validTo' => $offer->getValidTo()?->format('Y-m-d'), 'restrictions' => $restrictions] : null,
                 'priceList' => ['id' => $priceList->getId(), 'name' => $priceList->getName(), 'currency' => $priceList->getCurrency()],
                 'season' => $season, 'culture' => $culture, 'channel' => $channel, 'payment' => $payment, 'dueDate' => $dueDate,
@@ -201,8 +228,9 @@ final class NegotiationCalculator
             'timeComponent' => TimeValue::label($interestFactor - 1), // juros | antecipação
             'offer' => $offerResult,
             'lines' => $lines,
-            'totals' => NegotiationRules::totals($lines, $interestFactor),
-            'issues' => NegotiationRules::validate($lines, $dueDate, $today->format('Y-m-d')),
+            'totals' => NegotiationRules::totals($lines, $interestFactor, $cfg->netRevenueTaxPct()),
+            'orderMargin' => $orderMargin,
+            'issues' => $issues,
             'calculatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
         ];
     }
@@ -271,6 +299,13 @@ final class NegotiationCalculator
         }
         foreach (['client', 'marginValue', 'marginPct'] as $k) {
             unset($result['totals'][$k]);
+        }
+        // Margem do pedido: o comercial vê o SINAL (status), a folga e o desconto possível da massa,
+        // nunca a margem em % nem o custo (regra do artifact: "margem só como sinal").
+        if (!empty($result['orderMargin'])) {
+            foreach (['marginPct', 'netRevenue', 'cost', 'shortfall', 'minPct', 'idealPct'] as $k) {
+                unset($result['orderMargin'][$k]);
+            }
         }
         $result['pricesHidden'] = $hidePrices;
         return $result;

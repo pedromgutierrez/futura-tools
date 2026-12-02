@@ -85,6 +85,11 @@ final class Negotiation
         $pr = PriceMatrix::prices($product, $cell, $ctx, TimeValue::fractionUntil($ctx['financial'], $ctx['dueDate']));
         $client = max($pr['clientPrice'], $pr['productFloorPrice']);
         $fl = Autonomy::floor($client, $cell, $ctx, null, $pr['capPrice'], $pr['productFloorPrice']);
+        // Desconto livre (massa na Futura): o piso é a lista menos o desconto livre máximo; quem segura
+        // o resultado é a margem do PEDIDO (OrderMargin), não a autonomia do papel.
+        if (isset($product['freeDiscountMaxPct'])) {
+            $fl = ['floorPrice' => $pr['listPriceAtDue'] * (1 - (float) $product['freeDiscountMaxPct'] / 100), 'floorLimitedBy' => 'DESCONTO_LIVRE'];
+        }
         return [
             'kind' => self::VT,
             'code' => null,
@@ -100,6 +105,7 @@ final class Negotiation
             'floorLimitedBy' => $fl['floorLimitedBy'],
             'negotiatedPrice' => $pr['listPriceAtDue'],
             'managementCost' => $product['managementCost'] ?? null,
+            'freeDiscountMaxPct' => $product['freeDiscountMaxPct'] ?? null,
         ];
     }
 
@@ -118,16 +124,20 @@ final class Negotiation
      * Margem gerencial = preço negociado trazido à data-base − custo gerencial (Odin).
      *
      * @param array<string, mixed> $line
-     * @return array{priceAtBase: float, marginValue: float, marginPct: float}|null
+     * `$netTaxPct`: imposto sobre a receita (PIS/COFINS na Futura). A margem passa a ser sobre a
+     * RECEITA LÍQUIDA: preço na data-base × (1 − imposto) − custo. Com 0, é a regra do Odin.
+     *
+     * @return array{priceAtBase: float, netRevenue: float, marginValue: float, marginPct: float}|null
      */
-    public static function lineMargin(array $line, float $interestFactor): ?array
+    public static function lineMargin(array $line, float $interestFactor, float $netTaxPct = 0.0): ?array
     {
         if (!isset($line['managementCost'])) {
             return null;
         }
         $pb = TimeValue::priceAtBase((float) $line['negotiatedPrice'], $interestFactor - 1);
-        $mv = $pb - (float) $line['managementCost'];
-        return ['priceAtBase' => $pb, 'marginValue' => $mv, 'marginPct' => $pb == 0.0 ? 0.0 : (100 * $mv) / $pb];
+        $net = $pb * (1 - $netTaxPct / 100);
+        $mv = $net - (float) $line['managementCost'];
+        return ['priceAtBase' => $pb, 'netRevenue' => $net, 'marginValue' => $mv, 'marginPct' => $net == 0.0 ? 0.0 : (100 * $mv) / $net];
     }
 
     /**
@@ -136,7 +146,7 @@ final class Negotiation
      * @param list<array<string, mixed>> $lines
      * @return array<string, float>
      */
-    public static function totals(array $lines, float $interestFactor): array
+    public static function totals(array $lines, float $interestFactor, float $netTaxPct = 0.0): array
     {
         $t = ['list' => 0.0, 'client' => 0.0, 'offer' => 0.0, 'floor' => 0.0, 'negotiated' => 0.0, 'marginValue' => 0.0, 'marginBase' => 0.0];
         foreach ($lines as $l) {
@@ -146,10 +156,10 @@ final class Negotiation
             $t['offer'] += $l['offerPrice'] * $v;
             $t['floor'] += self::floorOf($l) * $v;
             $t['negotiated'] += $l['negotiatedPrice'] * $v;
-            $m = self::lineMargin($l, $interestFactor);
+            $m = self::lineMargin($l, $interestFactor, $netTaxPct);
             if ($m && ($l['portfolioSegment'] ?? null) !== 'FERTILIZANTES') {
                 $t['marginValue'] += $m['marginValue'] * $v;
-                $t['marginBase'] += $m['priceAtBase'] * $v;
+                $t['marginBase'] += $m['netRevenue'] * $v;
             }
         }
         return [

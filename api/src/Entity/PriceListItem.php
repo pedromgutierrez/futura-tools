@@ -78,6 +78,7 @@ class PriceListItem
         $p = $this->product;
         return [
             'productId' => (string) $p->getId(),
+            'code' => $p->getCode(),
             'name' => $p->getName(),
             'unit' => $p->getUnit(),
             'productClass' => $p->getProductClass(),

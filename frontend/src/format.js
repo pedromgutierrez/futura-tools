@@ -18,7 +18,8 @@ export function data(iso) {
   const [y, m, d] = iso.slice(0, 10).split('-')
   return `${d}/${m}/${y}`
 }
-export const SEGMENT_ORDER = ['SEMENTES', 'FERTILIZANTES', 'DEFENSIVOS', 'ESPECIALIDADES']
+// Agro (Zeus) e Futura; segmentos fora da lista vão para o fim, na ordem em que aparecem.
+export const SEGMENT_ORDER = ['SEMENTES', 'FERTILIZANTES', 'DEFENSIVOS', 'TINTAS', 'COMPLEMENTOS', 'TEXTURAS', 'ESMALTES', 'ESPECIALIDADES']
 export const PAGAMENTOS = [
   { value: 'A_PRAZO', title: 'A prazo · moeda' },
   { value: 'A_VISTA', title: 'À vista · moeda' },

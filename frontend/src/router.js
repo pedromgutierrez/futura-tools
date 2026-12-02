@@ -9,11 +9,15 @@ import OfertaDetalhe from './views/OfertaDetalhe.vue'
 import Matriz from './views/Matriz.vue'
 import Excecoes from './views/Excecoes.vue'
 import Configuracao from './views/Configuracao.vue'
+import Carteira from './views/Carteira.vue'
+import Mapa from './views/Mapa.vue'
 
 const routes = [
   { path: '/', redirect: '/inicio' },
   { path: '/login', name: 'login', component: Login, meta: { public: true } },
   { path: '/inicio', name: 'inicio', component: Inicio },
+  { path: '/carteira', name: 'carteira', component: Carteira },
+  { path: '/mapa', name: 'mapa', component: Mapa },
   { path: '/negociar/:id?', name: 'negociar', component: Negociar },
   { path: '/historico', name: 'historico', component: Historico },
   { path: '/ofertas', name: 'ofertas', component: Ofertas },

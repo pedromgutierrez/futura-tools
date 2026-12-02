@@ -19,10 +19,17 @@ use App\Pricing\Config\CompanySettings;
  * O que é REAL (vem da base de vendas): clientes, UF/município, volume anualizado → segmento,
  * produtos (linha + embalagem), galões por embalagem, classe/portfólio por palavra-chave.
  *
- * O que é FICTÍCIO até a Futura mandar tabela, política comercial e custo — tudo marcado "DEMO":
+ * Com os dados do ARTIFACT "Novos clientes" (tools/futura/extract_artifact.py → $artifact):
+ *  - catálogo: preço de referência SEM ICMS e custo por produto (lista e custo gerencial REAIS);
+ *  - política: PIS/COFINS, ICMS por UF, margem do pedido 25%/30%, índice de preço por tipo de loja ×
+ *    porte × região ("desconto por tamanho que já damos hoje"), massa com desconto livre até 50%;
+ *  - carteira: situação de recompra, município, tipo de loja e porte (base do CNPJ), negociador.
+ *  Com o índice de preço fazendo o papel do "preço normal do cliente", a matriz por volume parte de 0%.
+ *
+ * Sem o artifact (ou para o que ele não cobre), fica FICTÍCIO e marcado "DEMO":
  *  - preço de lista por galão por classe (PRECO_GALAO_DEMO), custo gerencial = 65% da lista;
- *  - ajustes da matriz (AJUSTE_MAX_DEMO), autonomia por papel, juros de 1,5% a.m. após 28 dias,
- *    benefício à vista de 2%.
+ *  - em qualquer caso: tetos da matriz (AJUSTE_MAX_DEMO), autonomia por papel, juros de 1,5% a.m.
+ *    após 28 dias, benefício à vista de 2% — até a Futura confirmar a política.
  *
  * Unidade de venda = a EMBALAGEM (LT, BD, GL, QT…): volume em embalagens, preço por embalagem.
  * Período comercial = o ano (campo `season` do motor). Sem cultura: condição financeira geral (culture '').
@@ -47,23 +54,42 @@ final class FuturaCompanyBuilder
     /** Autonomia por papel (%), em cascata — FICTÍCIO. */
     public const AUTONOMIA_DEMO = ['NEGOCIADOR' => 2, 'SUPERVISOR' => 2, 'GERENTE' => 3, 'DIRETOR' => 5];
 
+    /** Letra da unidade no catálogo do artifact → embalagem da base de vendas. */
+    private const PACOTE = ['L' => 'LT', 'B' => 'BD', 'G' => 'GL', 'Q' => 'QT'];
+
     /** Dias da lista sem juros (prazo padrão do preço de lista) — FICTÍCIO. */
     public const PRAZO_LISTA_DIAS = 28;
 
     /**
      * @param array<string, mixed> $seed
+     * @param array<string, mixed>|null $artifact {catalogo, politica, carteira, ufByCity} do extract_artifact.py
      * @return array{company: Company, period: string, priceList: PriceList, products: array<string, Product>,
      *               matrix: list<ClientProductMatrixEntry>, term: FinancialTerm, clients: list<Client>,
-     *               negotiatorOf: array<string, string>, persist: list<object>}
+     *               negotiatorOf: array<string, string>, persist: list<object>, withoutPrice: list<string>, realPrices: bool}
      */
-    public static function build(array $seed, \DateTimeImmutable $today): array
+    public static function build(array $seed, \DateTimeImmutable $today, ?array $artifact = null): array
     {
         $period = $today->format('Y');
-        $settings = CompanySettings::futura()->with(['cashBenefit' => ['mode' => CompanySettings::AVISTA_FIXO_SAFRA, 'pctBySeason' => [$period => 2]]]);
+        $catalog = array_column($artifact['catalogo'] ?? [], null, 'code');
+        $real = (bool) $catalog;
+        $patch = ['cashBenefit' => ['mode' => CompanySettings::AVISTA_FIXO_SAFRA, 'pctBySeason' => [$period => 2]]];
+        if ($pol = $artifact['politica'] ?? null) {
+            $patch += [
+                'netRevenueTaxPct' => $pol['pisCofinsPct'],
+                'icmsFactorByUf' => $pol['icmsFactorByUf'],
+                'icmsFactorDefault' => $pol['icmsFactorDefault'],
+                'orderMargin' => ['minPct' => $pol['minOrderMarginPct'], 'idealPct' => $pol['idealOrderMarginPct']],
+                'priceIndex' => $pol['priceIndex'],
+                'regionByUf' => $pol['regionByUf'],
+                'freeDiscountProducts' => $pol['freeDiscountProducts'],
+            ];
+        }
+        $settings = CompanySettings::futura()->with($patch);
         $company = (new Company())->setName('Futura Tintas')->setSlug(self::SLUG)->setDefaultCurrency('BRL')->setSettings($settings);
         $persist = [$company];
 
-        $priceList = (new PriceList())->setCompany($company)->setName("Lista DEMO {$period} (preços fictícios)")
+        $priceList = (new PriceList())->setCompany($company)
+            ->setName($real ? "Referência {$period} (sem ICMS)" : "Lista DEMO {$period} (preços fictícios)")
             ->setKind(PriceList::KIND_PADRAO)->setSeason($period)->setCurrency('BRL')->setBaseDate($today)
             ->setValidFrom($today->modify('-1 month'))->setValidTo($today->modify('+12 months'))
             ->setPaymentModalities(['A_VISTA', 'A_PRAZO']);
@@ -72,7 +98,16 @@ final class FuturaCompanyBuilder
         $classes = $settings->classCodes();
         $portfolio = $settings->portfolioSegments();
         $products = [];
-        foreach ($seed['products'] as $p) {
+        $withoutPrice = [];
+        $seedProducts = $seed['products'];
+        $inSeed = array_flip(array_column($seedProducts, 'code'));
+        foreach ($catalog as $code => $c) {
+            if (!isset($inSeed[$code])) { // produto do catálogo sem venda na base: entra como Standard a confirmar
+                $seedProducts[] = ['code' => $code, 'name' => mb_strtoupper($c['name']), 'package' => self::PACOTE[$c['unitLetter']] ?? $c['unitLetter'],
+                    'gallonsPerUnit' => round($c['liters'] / 3.6, 4), 'productClass' => 'STANDARD', 'portfolioSegment' => 'TINTAS', 'classConfirmed' => false];
+            }
+        }
+        foreach ($seedProducts as $p) {
             if (!\in_array($p['productClass'], $classes, true) || !\in_array($p['portfolioSegment'], $portfolio, true)) {
                 throw new \InvalidArgumentException("Produto {$p['code']} com classe/portfólio fora da configuração.");
             }
@@ -81,6 +116,17 @@ final class FuturaCompanyBuilder
                 ->setSubsegment($p['classConfirmed'] ? null : 'CLASSE A CONFIRMAR')->setPackageMultiple(1.0);
             $persist[] = $prod;
             $products[$p['code']] = $prod;
+            if ($real) {
+                $c = $catalog[$p['code']] ?? null;
+                if (!$c || $c['priceRef'] <= 0) {
+                    $withoutPrice[] = $p['code']; // fica cadastrado, mas fora da lista: não dá para vender sem preço
+                    continue;
+                }
+                $prod->setName(trim("{$c['name']} {$c['package']}"));
+                $priceList->addItem((new PriceListItem())->setProduct($prod)->setListPrice((float) $c['priceRef'])->setFloorPrice(0)
+                    ->setManagementCost((float) $c['cost']));
+                continue;
+            }
             $list = round(self::PRECO_GALAO_DEMO[$p['productClass']] * (float) $p['gallonsPerUnit'], 2);
             $priceList->addItem((new PriceListItem())->setProduct($prod)->setListPrice($list)->setFloorPrice(0)
                 ->setManagementCost(round($list * 0.65, 4)));
@@ -92,7 +138,8 @@ final class FuturaCompanyBuilder
                 $persist[] = $matrix[] = (new ClientProductMatrixEntry())->setCompany($company)->setSeason($period)
                     ->setSegment($segment)->setProductClass($class)->setValidFrom($today->modify('-1 month'))
                     ->applyValues([
-                        'startAdjustmentPct' => $max / 2,
+                        // Com o índice de preço do artifact, o "preço normal" já é o do porte: a matriz parte de 0.
+                        'startAdjustmentPct' => $real ? 0 : $max / 2,
                         'maxAdjustmentPct' => $max,
                         'roleAutonomyPct' => self::AUTONOMIA_DEMO,
                         'cashBenefitPct' => 0,
@@ -106,12 +153,29 @@ final class FuturaCompanyBuilder
             ->setMaxDueDate($today->modify('+120 days'))
             ->setApplyAnticipation(false);
 
+        $carteira = array_column($artifact['carteira'] ?? [], null, 'erpCode');
+        $seedClients = $seed['clients'];
+        $inSeedCli = array_flip(array_column($seedClients, 'erpCode'));
+        $fator = (float) ($artifact['politica']['source']['annualFactor'] ?? 1.2);
+        foreach ($carteira as $code => $k) {
+            if (!isset($inSeedCli[$code])) { // cliente da carteira (jan–out) que não estava na base de vendas (jan–ago)
+                $seedClients[] = ['erpCode' => $code, 'name' => $k['name'], 'state' => null, 'city' => null, 'negotiator' => $k['negotiator'],
+                    'volumeGal12m' => round($k['volumeMilL8m'] * 1000 / 3.6 * $fator, 2)];
+            }
+        }
         $clients = [];
         $negotiatorOf = [];
-        foreach ($seed['clients'] as $c) {
+        foreach ($seedClients as $c) {
             $client = (new Client())->setCompany($company)->setName($c['name'])->setErpCode($c['erpCode'])
                 ->setState($c['state'] ?: null)->setCity($c['city'] ?? null)->setChannel('REVENDA')
-                ->setVolume12m((float) $c['volumeGal12m']);
+                ->setVolume12m((float) $c['volumeGal12m'])->setNegotiatorCode((string) $c['negotiator']);
+            if ($k = $carteira[$c['erpCode']] ?? null) {
+                $client->setPurchaseStatus($k['purchaseStatus'])->setCityCode($k['cityCode'])
+                    ->setStoreType($k['storeType'])->setPorte($k['porte'])->setDocument($k['cnpjRoot'] ?: null);
+                if (!$client->getState() && isset($artifact['ufByCity'][$k['cityCode']])) {
+                    $client->setState($artifact['ufByCity'][$k['cityCode']]);
+                }
+            }
             ClientSegmentation::apply($client, $settings);
             $clients[] = $client;
             $negotiatorOf[$c['erpCode']] = (string) $c['negotiator'];
@@ -120,6 +184,7 @@ final class FuturaCompanyBuilder
         return [
             'company' => $company, 'period' => $period, 'priceList' => $priceList, 'products' => $products,
             'matrix' => $matrix, 'term' => $term, 'clients' => $clients, 'negotiatorOf' => $negotiatorOf, 'persist' => $persist,
+            'withoutPrice' => $withoutPrice, 'realPrices' => $real,
         ];
     }
 }

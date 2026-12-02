@@ -68,6 +68,21 @@ final class CompanySettings
         'periodLabel' => 'Safra',
         // Previsão mínima de entrega (dias) por segmento de portfólio; ausente = 1 dia.
         'minDeliveryDays' => ['FERTILIZANTES' => 20, 'SEMENTES' => 15, 'DEFENSIVOS' => 1, 'ESPECIALIDADES' => 1],
+        // ── Preço e margem da Futura (artifact "Novos clientes"); no agro ficam desligados ─────
+        // Imposto sobre a receita descontado antes da margem (PIS/COFINS 9,25% na Futura).
+        'netRevenueTaxPct' => 0.0,
+        // Fator do preço sem ICMS → com ICMS, por UF do cliente (só exibição; o motor trabalha sem ICMS).
+        'icmsFactorByUf' => [],
+        'icmsFactorDefault' => 1.0,
+        // Margem de contribuição do PEDIDO sobre a receita líquida: mínima e ideal (%). Nulo = sem regra.
+        'orderMargin' => null,
+        // Índice do preço de lista por perfil do cliente: chave tipo de loja (T|M) + porte (1..3) + região.
+        // É o "desconto por tamanho que já damos hoje" (1,000 = preço de referência).
+        'priceIndex' => [],
+        'regionByUf' => [],
+        // Produtos com desconto livre até X%, pago pelo resto do pedido (massa corrida na Futura): o
+        // piso da linha não é a autonomia do papel, e sim a margem do pedido.
+        'freeDiscountProducts' => [],
     ];
 
     public const SEGMENTACAO_AREA = 'AREA';
@@ -116,6 +131,19 @@ final class CompanySettings
         'requireCulture' => false,
         'periodLabel' => 'Período',
         'minDeliveryDays' => [],
+        // Do artifact "Novos clientes" (simulador de pedido) — o seed substitui pelos valores extraídos.
+        'netRevenueTaxPct' => 9.25,
+        'icmsFactorByUf' => [],
+        'icmsFactorDefault' => 1.075,
+        'orderMargin' => ['minPct' => 25.0, 'idealPct' => 30.0],
+        'priceIndex' => [],
+        'regionByUf' => [
+            'RO' => 'N', 'AC' => 'N', 'AM' => 'N', 'RR' => 'N', 'PA' => 'N', 'AP' => 'N', 'TO' => 'N',
+            'MA' => 'NE', 'PI' => 'NE', 'CE' => 'NE', 'RN' => 'NE', 'PB' => 'NE', 'PE' => 'NE', 'AL' => 'NE', 'SE' => 'NE', 'BA' => 'NE',
+            'MG' => 'SE', 'ES' => 'SE', 'RJ' => 'SE', 'SP' => 'SE', 'PR' => 'S', 'SC' => 'S', 'RS' => 'S',
+            'MS' => 'CO', 'MT' => 'CO', 'GO' => 'CO', 'DF' => 'CO',
+        ],
+        'freeDiscountProducts' => ['302BL' => 50.0],
     ];
 
     /** @param array<string, mixed> $data */
@@ -201,6 +229,24 @@ final class CompanySettings
         if ($this->data['segmentationBasis'] === self::SEGMENTACAO_AREA && !$this->data['cultureWeights']) {
             $p[] = 'Segmentação por área exige o peso de ao menos uma cultura.';
         }
+        $tax = $this->data['netRevenueTaxPct'];
+        if (!is_numeric($tax) || $tax < 0 || $tax >= 100) {
+            $p[] = 'Imposto sobre a receita inválido (0 a 100%).';
+        }
+        $om = $this->data['orderMargin'];
+        if ($om !== null && (!is_numeric($om['minPct'] ?? null) || !is_numeric($om['idealPct'] ?? null) || $om['idealPct'] < $om['minPct'])) {
+            $p[] = 'Margem do pedido inválida: informe mínima e ideal (ideal ≥ mínima).';
+        }
+        foreach ((array) $this->data['priceIndex'] as $k => $v) {
+            if (!is_numeric($v) || $v <= 0) {
+                $p[] = "Índice de preço inválido em {$k}.";
+            }
+        }
+        foreach ((array) $this->data['freeDiscountProducts'] as $code => $v) {
+            if (!is_numeric($v) || $v < 0 || $v > 100) {
+                $p[] = "Desconto livre inválido para {$code}.";
+            }
+        }
         foreach ((array) $this->data['minDeliveryDays'] as $seg => $d) {
             if (!is_numeric($d) || $d < 0) {
                 $p[] = "Prazo mínimo de entrega inválido para {$seg}.";
@@ -231,6 +277,45 @@ final class CompanySettings
     public function minDeliveryDays(?string $portfolioSegment): int
     {
         return (int) ($this->data['minDeliveryDays'][$portfolioSegment ?? ''] ?? 1);
+    }
+
+    public function netRevenueTaxPct(): float { return (float) $this->data['netRevenueTaxPct']; }
+
+    public function icmsFactor(?string $uf): float
+    {
+        return (float) ($this->data['icmsFactorByUf'][$uf ?? ''] ?? $this->data['icmsFactorDefault']);
+    }
+
+    /** @return array{minPct: float, idealPct: float}|null */
+    public function orderMargin(): ?array
+    {
+        $om = $this->data['orderMargin'];
+        return $om === null ? null : ['minPct' => (float) $om['minPct'], 'idealPct' => (float) $om['idealPct']];
+    }
+
+    public function regionOf(?string $uf): ?string { return $this->data['regionByUf'][$uf ?? ''] ?? null; }
+
+    /**
+     * Índice do preço de lista para o perfil do cliente (tipo de loja, porte, UF). Sem perfil ou sem
+     * índice para a combinação: 1,0 (preço de referência) e `matched = false`.
+     *
+     * @return array{factor: float, key: string|null, matched: bool}
+     */
+    public function priceIndexFor(?string $storeType, ?int $porte, ?string $uf): array
+    {
+        $region = $this->regionOf($uf);
+        if (!$storeType || !$porte || !$region) {
+            return ['factor' => 1.0, 'key' => null, 'matched' => false];
+        }
+        $key = $storeType . $porte . $region;
+        $f = $this->data['priceIndex'][$key] ?? null;
+        return $f === null ? ['factor' => 1.0, 'key' => $key, 'matched' => false] : ['factor' => (float) $f, 'key' => $key, 'matched' => true];
+    }
+
+    public function freeDiscountPct(?string $productCode): ?float
+    {
+        $v = $this->data['freeDiscountProducts'][$productCode ?? ''] ?? null;
+        return $v === null ? null : (float) $v;
     }
 
     public function hasRole(string $code): bool { return \in_array($code, $this->roleChain(), true); }

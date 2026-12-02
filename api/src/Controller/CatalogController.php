@@ -60,10 +60,19 @@ class CatalogController extends ApiController
     {
         $company = $this->company($request);
         $q = trim((string) $request->query->get('q', ''));
+        // ?carteira=1 devolve a carteira inteira (até 5.000) ordenada por volume; senão, busca (100, por nome).
+        $carteira = $request->query->getBoolean('carteira');
         $qb = $this->em->getRepository(Client::class)->createQueryBuilder('c')
-            ->where('c.company = :co AND c.valid = true')->setParameter('co', $company)->orderBy('c.name')->setMaxResults(100);
+            ->where('c.company = :co AND c.valid = true')->setParameter('co', $company)
+            ->setMaxResults($carteira ? 5000 : 100);
+        $carteira ? $qb->orderBy('c.volume12m', 'DESC')->addOrderBy('c.name') : $qb->orderBy('c.name');
         if ($q !== '') {
             $qb->andWhere('LOWER(c.name) LIKE :q OR c.document LIKE :q OR c.erpCode LIKE :q')->setParameter('q', '%' . mb_strtolower($q) . '%');
+        }
+        foreach (['status' => 'purchaseStatus', 'uf' => 'state', 'segmento' => 'segment', 'negociador' => 'negotiatorCode'] as $param => $field) {
+            if (($v = $request->query->get($param)) !== null && $v !== '') {
+                $qb->andWhere("c.{$field} = :{$param}")->setParameter($param, $v);
+            }
         }
         // Comercial vê só a própria carteira (regra do Odin para a Home).
         if ($this->isGranted('ROLE_COMERCIAL') && !$this->scope->seesCost()) {
@@ -72,7 +81,9 @@ class CatalogController extends ApiController
         return new JsonResponse(array_map(static fn (Client $c) => [
             'id' => $c->getId(), 'name' => $c->getName(), 'document' => $c->getDocument(), 'segment' => $c->getSegment(),
             'segmentSource' => $c->getSegmentSource(), 'regional' => $c->getRegional(), 'state' => $c->getState(),
-            'owner' => $c->getOwner()?->getName(),
+            'owner' => $c->getOwner()?->getName(), 'erpCode' => $c->getErpCode(), 'city' => $c->getCity(), 'cityCode' => $c->getCityCode(),
+            'volume12m' => $c->getVolume12m(), 'purchaseStatus' => $c->getPurchaseStatus(), 'negotiatorCode' => $c->getNegotiatorCode(),
+            'storeType' => $c->getStoreType(), 'porte' => $c->getPorte(),
         ], $qb->getQuery()->getResult()));
     }
 

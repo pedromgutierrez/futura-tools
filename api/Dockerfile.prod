@@ -1,0 +1,33 @@
+# Imagem de PRODUÇÃO da API (VPS). Dependências instaladas no build, sem código montado de fora.
+# Contexto do build: raiz do repositório (docker compose -f deploy/docker-compose.prod.yml).
+FROM php:8.3-apache
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libicu-dev libzip-dev unzip git default-mysql-client \
+ && docker-php-ext-install pdo_mysql intl opcache zip \
+ && a2enmod rewrite headers \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# OPcache de produção (sem checar arquivo a cada requisição).
+RUN { echo 'opcache.enable=1'; echo 'opcache.memory_consumption=128'; echo 'opcache.max_accelerated_files=20000'; \
+      echo 'opcache.validate_timestamps=0'; echo 'realpath_cache_size=4096K'; echo 'memory_limit=256M'; \
+      echo 'expose_php=Off'; } > /usr/local/etc/php/conf.d/prod.ini \
+ && echo 'ServerTokens Prod' >> /etc/apache2/conf-available/security.conf
+
+ENV APACHE_DOCUMENT_ROOT=/var/www/html/public APP_ENV=prod APP_DEBUG=0 COMPOSER_ALLOW_SUPERUSER=1
+RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
+ && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
+
+WORKDIR /var/www/html
+COPY api/composer.json api/composer.lock* ./
+RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction --no-progress
+COPY api/ ./
+RUN rm -rf data/futura var tests/Pricing/fixtures/*.xlsx \
+ && composer dump-autoload --optimize --classmap-authoritative --no-dev \
+ && mkdir -p var config/jwt data/futura && chown -R www-data:www-data var
+
+COPY api/docker-entrypoint.prod.sh /usr/local/bin/docker-entrypoint.prod.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.prod.sh
+ENTRYPOINT ["docker-entrypoint.prod.sh"]

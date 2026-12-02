@@ -11,6 +11,8 @@ const showShell = computed(() => auth.isAuthenticated && route.name !== 'login')
 
 const nav = computed(() => [
   { name: 'inicio', label: 'Início', icon: 'mdi-home-outline' },
+  { name: 'carteira', label: 'Carteira', icon: 'mdi-account-group-outline' },
+  { name: 'mapa', label: 'Mapa', icon: 'mdi-map-outline' },
   { name: 'negociar', label: 'Negociar', icon: 'mdi-calculator-variant-outline' },
   { name: 'historico', label: 'Histórico', icon: 'mdi-history' },
   { name: 'ofertas', label: 'Ofertas', icon: 'mdi-package-variant-closed' },
@@ -31,7 +33,7 @@ function logout() {
       <!-- Header no padrão da plataforma X Agro: branco, 70px, borda inferior sutil, menu capitalize. -->
       <v-app-bar color="surface" elevation="0" height="70" class="px-2 xa-appbar">
         <div class="pa-2 d-flex align-center">
-          <img src="/favicon.svg" alt="Zeus" height="36" />
+          <img src="/favicon.svg" alt="Futura Tools" height="36" />
           <span class="ml-2 zeus-wordmark">Futura Tools</span>
           <span class="text-medium-emphasis ml-2 d-none d-sm-inline" style="font-weight:500">· Precificação</span>
         </div>

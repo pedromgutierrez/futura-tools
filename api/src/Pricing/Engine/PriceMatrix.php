@@ -71,7 +71,8 @@ final class PriceMatrix
      */
     public static function prices(array $product, array $cell, array $ctx, float $timeFraction): array
     {
-        $base = (float) $product['listPrice'];
+        // Índice de preço do perfil do cliente (Futura: tipo de loja × porte × região); 1 = lista pura.
+        $base = (float) $product['listPrice'] * (float) ($ctx['listPriceFactor'] ?? 1.0);
         $cash = self::cashBenefitPct($cell, $ctx);
         $list = $base * (1 + $timeFraction - $cash / 100);
         $client = $list * (1 - (float) $cell['startAdjustmentPct'] / 100);

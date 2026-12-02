@@ -22,7 +22,7 @@ onMounted(async () => {
     <div class="d-flex align-center mb-6">
       <div>
         <div class="text-h5 font-weight-bold">Bom dia</div>
-        <div class="text-medium-emphasis">Quanto mais share o cliente dá, maior o ajuste que ele recebe.</div>
+        <div class="text-medium-emphasis">Preço do perfil do cliente, margem do pedido e carteira — Futura Tintas.</div>
       </div>
       <v-spacer />
       <v-btn color="primary" size="large" prepend-icon="mdi-plus" :to="{ name: 'negociar' }">Nova negociação</v-btn>

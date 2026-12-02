@@ -2,7 +2,8 @@ import axios from 'axios'
 
 // Cliente HTTP da API do Futura Tools. Injeta o Bearer JWT e, em 401, manda pro login (mesmo padrão da Workflow).
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE || 'http://localhost:8095',
+  // Em produção a API fica no mesmo domínio (/api): VITE_API_BASE vazio → URLs relativas.
+  baseURL: import.meta.env.VITE_API_BASE ?? 'http://localhost:8095',
 })
 
 api.interceptors.request.use((config) => {

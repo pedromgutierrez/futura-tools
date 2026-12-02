@@ -1,0 +1,8 @@
+**/node_modules
+**/vendor
+**/var
+**/.git
+api/data/futura
+frontend/dist
+deploy/.env.prod
+deploy/backups

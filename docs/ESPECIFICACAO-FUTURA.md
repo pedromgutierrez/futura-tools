@@ -1,6 +1,6 @@
-# Futura Tools: especificação v0.1 (precificação da Futura Tintas)
+# Futura Tools: especificação v0.2 (precificação e expansão da Futura Tintas)
 
-> **Status:** rascunho de 02/12/2026. O Futura Tools é uma cópia do Zeus/Odin (`pedromgutierrez/odin`, remote `upstream`) adaptada para a Futura Tintas.
+> **Status:** v0.2 de 02/12/2026. A v0.2 incorpora o artifact "Futura Tintas — Novos clientes" (§9): preço de referência e custo reais, margem do pedido, kits de entrada, carteira com recompra e mapa de expansão. O Futura Tools é uma cópia do Zeus/Odin (`pedromgutierrez/odin`, remote `upstream`) adaptada para a Futura Tintas.
 > O **motor** continua o da especificação v2 do Zeus (`ESPECIFICACAO-V2.md`): hierarquia de preço, matriz, autonomia, exceção, tempo e margem.
 > Este documento registra **só o que muda** para tintas. Os itens **[confirmar]** dependem da Futura (§7).
 
@@ -16,7 +16,7 @@ A Futura Tintas é uma indústria de tintas imobiliárias que vende para revenda
 - 100 SKUs fazem 80% do volume;
 - SP, MG e BA somam 64% do volume.
 
-**O que a base não tem:** preço, desconto, prazo nem custo. Por isso a política comercial atual ainda não é conhecida, e tudo que envolve preço no sistema é DEMO (§5).
+**O que a base não tem:** preço, desconto, prazo nem custo. O preço de referência e o custo vêm do artifact (§9). O que continua DEMO está em §5.
 
 **Diferença de fluxo em relação ao agro:** no agro, o negócio são poucas negociações grandes por safra. Na Futura, são cerca de 2.600 pedidos por mês, com mediana de 68 galões. Por isso:
 - o valor principal é a **tabela por cliente** (segmento × classe) aplicada a todo pedido;
@@ -71,15 +71,14 @@ Galões por embalagem medidos na base:
   - 12 códigos com mais de um nome;
   - 1 pedido com data de nota fiscal inválida.
 
-## 5. O que é DEMO (fictício) até a Futura mandar os dados
+## 5. O que é DEMO (fictício) até a Futura confirmar
 
-Fica tudo em `FuturaCompanyBuilder`:
+Fica tudo em `FuturaCompanyBuilder`. Com o artifact carregado, preço e custo deixam de ser DEMO.
 
 | Item | Valor DEMO |
 |---|---|
-| Preço de lista por galão | Premium R$ 120, Standard 75, Econômica 45, Complemento 40, Especial 95 |
-| Custo gerencial | 65% da lista |
-| Ajuste máximo da matriz | Bronze 3–4% … Key 15–24% (por classe); partida = metade do máximo |
+| Preço de lista e custo | Só **sem** o artifact: Premium R$ 120/galão, Standard 75, Econômica 45, Complemento 40, Especial 95; custo = 65% da lista |
+| Ajuste máximo da matriz por segmento de volume | Bronze 3–4% … Key 15–24% (por classe). Com o artifact, a partida é 0%, porque o índice de porte já é o "preço normal" |
 | Autonomia (cascata) | Negociador 2%, Supervisor 2%, Gerente 3%, Diretor 5% |
 | Teto de exceção | Supervisor 2%, Gerente 4%, Diretor 8% |
 | Condição financeira | Lista vale por 28 dias; depois, juros de 1,5% a.m.; sem antecipação; vencimento máximo de 120 dias; à vista com 2% de benefício |
@@ -93,14 +92,48 @@ Fica tudo em `FuturaCompanyBuilder`:
 
 ## 7. Pendências com a Futura
 
-1. Tabela de preços vigente (por produto e embalagem) e a política de descontos atual (quem dá quanto).
-2. Custo padrão por produto: margem de referência das classes.
+1. Confirmar se o "preço de referência" do artifact é a tabela oficial ou o preço médio praticado, e o que entra no custo (frete? comissão?). Enviar a tabela oficial, se for outra coisa, e a política de descontos atual (quem dá quanto).
+2. O extrato que alimentou o artifact (vendas jan–out **com valor**) e, se houver, o script que gerou o artifact.
 3. Validar segmentos, classes, hierarquia e canais (§2), e as 46 linhas sem classe confirmada.
 4. Condições de pagamento praticadas: prazos, juros e desconto à vista.
 5. Significado das linhas sem nota fiscal; unificação dos clientes com códigos duplicados.
 6. Mapa negociador (código) → nome → supervisor, para criar os usuários reais.
 
-## 8. Fora da v0.1
+## 9. O que veio do artifact "Novos clientes" (v0.2)
+
+`api/tools/futura/extract_artifact.py <html>` gera, em `data/futura/` (fora do git):
+
+| Arquivo | Conteúdo | Uso |
+|---|---|---|
+| `catalogo.json` | 199 produtos: preço de referência **sem ICMS**, custo, linha, litros | Lista "Referência <ano>" e custo gerencial. 198 batem com os produtos da base |
+| `politica.json` | PIS/COFINS 9,25%, fator de ICMS por UF, margem do pedido 25% (mínima) e 30% (ideal), índice de preço por tipo de loja × porte × região, massa com desconto livre até 50% | `CompanySettings` (`netRevenueTaxPct`, `icmsFactorByUf`, `orderMargin`, `priceIndex`, `freeDiscountProducts`) |
+| `kits.json` | 30 kits de entrada (tipo × porte × região), com 5 opções cada | `EntryKits` e o botão "Kit de entrada" na negociação |
+| `carteira.json` | 1.059 clientes com situação de recompra; 819 ligados a uma loja do CNPJ (tipo e porte) | `Client.purchaseStatus`, `storeType`, `porte`, `cityCode`; tela Carteira |
+| `mercado/painel.json`, `mercado/lojas/<IBGE>.json`, `mercado/redes.json` | Mercado por UF, região imediata e município; 170 mil lojas do CNPJ; redes por raiz do CNPJ | Tela Mapa |
+
+**Regras de preço (motor):**
+- **Preço do perfil.** Lista × índice (tipo de loja, porte, região), em `PriceMatrix::prices` via `listPriceFactor`. Sem perfil, vale o preço de referência, sinalizado na tela.
+- **Margem de contribuição sobre a receita líquida.** Preço na data-base × (1 − PIS/COFINS) − custo (`Negotiation::lineMargin`).
+- **Margem do PEDIDO** (`OrderMargin`):
+  - sinal OK (≥ 30%), LIMITE (≥ 25%) ou ABAIXO;
+  - a folga de desconto que ainda cabe;
+  - quando está abaixo, sugere quanto somar de cada produto para voltar à margem;
+  - o desconto máximo da massa, em degraus de 5%.
+
+  Pedido ABAIXO gera pendência de envio (`MARGEM_PEDIDO_ABAIXO`), a menos que haja exceção aprovada.
+- **Massa (302BL):** desconto livre até 50%. O piso da linha não é a autonomia do papel; quem segura o resultado é a margem do pedido.
+- **ICMS:** o motor trabalha sem ICMS; a tela mostra o total com o fator da UF do cliente.
+- **Visibilidade:** o comercial vê o sinal, a folga e o desconto possível da massa, mas não vê margem em % nem custo.
+
+**Telas novas:**
+- **Carteira:** situação de recompra, volume, perfil, Negociar e Kit.
+- **Mapa:** Brasil por UF colorido pelo share frente à meta de 4,1%; municípios com venda e alvos; ficha da cidade com clientes, lojas do CNPJ, rede e "cadastrar e negociar o kit"; aba Cidades com a lista de oportunidades.
+
+**Operação:**
+- `app:futura:atualizar [--simular]` aplica dados novos (preço, política, carteira) sem apagar negociações.
+- Deploy em `docs/DEPLOY.md`.
+
+## 10. Fora da v0.2
 
 - Integração com o ERP (pedido, nota fiscal e tabela).
 - CRM.
