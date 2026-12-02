@@ -42,7 +42,7 @@ class Product
     #[ORM\Column(length: 16)]
     private string $unit = 'L';
 
-    #[ORM\Column(length: 4)]
+    #[ORM\Column(length: 16)]
     private string $productClass = 'C';
 
     #[ORM\Column(length: 16, nullable: true)]

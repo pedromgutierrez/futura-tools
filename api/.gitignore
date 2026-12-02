@@ -24,3 +24,8 @@
 /data/futura/
 *.xlsx
 /tools/futura/__pycache__/
+
+# gerados pelas receitas do Symfony no 1º composer install
+/config/reference.php
+/.env.dev
+/.env.test

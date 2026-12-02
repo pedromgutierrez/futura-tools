@@ -49,7 +49,7 @@ class ClientProductMatrixEntry
     private ?string $segment = null;
 
     /** Código da classe do produto (CompanySettings::classCodes()). */
-    #[ORM\Column(length: 8)]
+    #[ORM\Column(length: 16)]
     private ?string $productClass = null;
 
     /** Canal de venda; nulo = todos. */

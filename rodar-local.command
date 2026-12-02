@@ -29,7 +29,7 @@ done
 
 # 3. API + banco
 echo "▶ subindo API e banco (1ª vez: alguns minutos)…"
-(cd api && docker compose up -d --build) || { echo "✗ falha no docker compose"; read -k1 "?Enter para fechar"; exit 1; }
+(cd api && docker compose up -d --build --remove-orphans) || { echo "✗ falha no docker compose"; read -k1 "?Enter para fechar"; exit 1; }
 echo "▶ aguardando a API em http://localhost:8095/health …"
 for i in {1..120}; do curl -fsS http://localhost:8095/health >/dev/null 2>&1 && break; sleep 5; done
 (cd api && docker compose logs --no-color --tail=200 app > "$LOG/api.log" 2>&1)
