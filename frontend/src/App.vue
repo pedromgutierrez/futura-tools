@@ -24,6 +24,7 @@ const grupos = computed(() => [
   ] },
   { key: 'precos', label: 'Preços', icon: 'mdi-tag-outline', itens: [
     { name: 'ofertas', label: auth.settings?.requireCulture === false ? 'Campanhas' : 'Ofertas', icon: 'mdi-package-variant-closed' },
+    { name: 'produtos', label: 'Produtos', icon: 'mdi-format-paint' },
     ...(auth.isPricing ? [{ name: 'matriz', label: 'Matriz', icon: 'mdi-table-cog' }] : []),
     ...(auth.isPricing ? [{ name: 'configuracao', label: 'Configuração', icon: 'mdi-cog-outline' }] : []),
   ] },

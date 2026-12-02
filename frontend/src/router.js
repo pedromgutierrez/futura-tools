@@ -12,6 +12,7 @@ import Configuracao from './views/Configuracao.vue'
 import Carteira from './views/Carteira.vue'
 import Mapa from './views/Mapa.vue'
 import Ficha from './views/Ficha.vue'
+import Produtos from './views/Produtos.vue'
 
 const routes = [
   { path: '/', redirect: '/inicio' },
@@ -23,6 +24,7 @@ const routes = [
   { path: '/negociar/:id?', name: 'negociar', component: Negociar },
   { path: '/historico', name: 'historico', component: Historico },
   { path: '/ofertas', name: 'ofertas', component: Ofertas },
+  { path: '/produtos', name: 'produtos', component: Produtos },
   { path: '/ofertas/:id', name: 'oferta', component: OfertaDetalhe },
   { path: '/matriz', name: 'matriz', component: Matriz, meta: { pricing: true } },
   { path: '/excecoes', name: 'excecoes', component: Excecoes, meta: { aprovador: true } },

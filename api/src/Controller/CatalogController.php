@@ -27,7 +27,8 @@ class CatalogController extends ApiController
         $company = $this->company($request);
         $q = trim((string) $request->query->get('q', ''));
         $qb = $this->em->getRepository(Product::class)->createQueryBuilder('p')
-            ->where('p.company = :c AND p.valid = true')->setParameter('c', $company)->orderBy('p.name')->setMaxResults(200);
+            ->where('p.company = :c AND p.valid = true')->setParameter('c', $company)->orderBy('p.name')
+            ->setMaxResults($request->query->getBoolean('todos') ? 5000 : 200);
         if ($q !== '') {
             $qb->andWhere('LOWER(p.name) LIKE :q OR LOWER(p.activeIngredient) LIKE :q OR LOWER(p.code) LIKE :q')
                 ->setParameter('q', '%' . mb_strtolower($q) . '%');

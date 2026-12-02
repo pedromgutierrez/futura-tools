@@ -123,6 +123,22 @@ class FuturaController extends ApiController
         return new JsonResponse($ficha);
     }
 
+    /** Volume vendido por produto na base de vendas (seed.json): {código: {gal, skus}} e o período. */
+    #[Route('/api/futura/produtos/vendas', name: 'futura_produtos_vendas', methods: ['GET'])]
+    public function vendasPorProduto(Request $request): JsonResponse
+    {
+        $this->company($request);
+        if (!$this->data->available('seed.json')) {
+            return new JsonResponse(['periodo' => null, 'produtos' => (object) []]);
+        }
+        $seed = $this->data->json('seed.json');
+        $out = [];
+        foreach ($seed['products'] ?? [] as $p) {
+            $out[$p['code']] = ['gal' => $p['volumeGal'] ?? 0, 'skus' => $p['skus'] ?? null];
+        }
+        return new JsonResponse(['periodo' => $seed['source'] ?? null, 'produtos' => (object) $out]);
+    }
+
     /** Painel do mapa (artifact): resumo, UFs, regiões imediatas, municípios e GeoJSON — em mil litros. */
     #[Route('/api/futura/mercado/painel', name: 'futura_painel', methods: ['GET'])]
     public function painel(Request $request): Response
