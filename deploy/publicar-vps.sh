@@ -20,7 +20,7 @@ PRIMEIRA=0
 ssh "$HOST" "test -f $DIR/deploy/.env.vps" || PRIMEIRA=1
 
 echo "▶ enviando código e dados"
-rsync -az --delete --info=stats1 \
+rsync -az --delete --stats \
   --exclude .git --exclude node_modules --exclude frontend/dist --exclude api/vendor --exclude api/var \
   --exclude .local-logs --exclude _to_delete --exclude api/config/jwt --exclude .DS_Store \
   --exclude api/.env.dev --exclude api/.env.test --exclude api/.env.local \
