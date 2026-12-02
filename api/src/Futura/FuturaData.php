@@ -22,6 +22,11 @@ final class FuturaData
         $this->dir = rtrim($projectDir, '/') . '/data/futura';
     }
 
+    public function path(string $file): string
+    {
+        return $this->dir . '/' . $file;
+    }
+
     public function available(string $file): bool
     {
         return is_file($this->dir . '/' . $file);

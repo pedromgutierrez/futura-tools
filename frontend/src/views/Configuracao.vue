@@ -4,7 +4,7 @@
 // Códigos (usados na matriz e nas campanhas) ficam em segundo plano: nascem do nome e só se editam
 // em "editar código", para não quebrar a matriz sem querer.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import api, { erroDe } from '../api'
 import { useAuth } from '../stores/auth'
 import { useVocab } from '../vocab'
@@ -12,7 +12,8 @@ import { num } from '../format'
 
 const auth = useAuth()
 const { agro, periodo } = useVocab()
-const aba = ref('preco')
+const route = useRoute()
+const aba = ref(route.query.aba || 'preco')
 const s = ref(null)
 const defaults = ref(null)
 const salvando = ref(false)

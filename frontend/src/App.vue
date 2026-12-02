@@ -27,6 +27,7 @@ const grupos = computed(() => [
     { name: 'produtos', label: 'Produtos', icon: 'mdi-format-paint' },
     ...(auth.isPricing ? [{ name: 'matriz', label: 'Matriz', icon: 'mdi-table-cog' }] : []),
     ...(auth.isPricing ? [{ name: 'configuracao', label: 'Configuração', icon: 'mdi-cog-outline' }] : []),
+    ...(auth.isPricing ? [{ name: 'dados', label: 'Dados', icon: 'mdi-database-outline' }] : []),
   ] },
 ])
 // telas filhas que não estão no menu: a oferta aberta pertence a "Ofertas"

@@ -83,6 +83,8 @@ final class CompanySettings
         // Produtos com desconto livre até X%, pago pelo resto do pedido (massa corrida na Futura): o
         // piso da linha não é a autonomia do papel, e sim a margem do pedido.
         'freeDiscountProducts' => [],
+        // Itens provisórios já confirmados pela Futura (aba Dados): chave => {by, at}.
+        'confirmations' => [],
     ];
 
     public const SEGMENTACAO_AREA = 'AREA';
