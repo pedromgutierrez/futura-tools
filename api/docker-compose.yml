@@ -1,5 +1,9 @@
 # Ambiente Docker do Futura Tools — mesmo desenho do Zeus/Odin (app PHP/Apache + MySQL 8.4).
 # Portas próprias (8095/3321) para rodar lado a lado com o Zeus (8091/3317) e a Workflow (8081/3307).
+# Nome próprio: a pasta se chama "api" como a do Zeus — sem isto os dois viram o mesmo projeto
+# e dividem containers e banco.
+name: futura-tools
+
 services:
   mysql:
     image: mysql:8.4
