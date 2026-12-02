@@ -1,0 +1,105 @@
+# VPS COMPARTILHADA (srv1700420 · pedrogutierrez.cloud): o Futura Tools entra ATRÁS do Caddy central
+# do projeto "mcps" (que já ocupa 80/443 e faz o HTTPS). Nenhuma porta publicada aqui; só o "web"
+# entra na rede do Caddy central, com o apelido futura-web.
+#   docker compose -f deploy/docker-compose.vps.yml --env-file deploy/.env.vps up -d --build
+name: futura-tools
+
+x-api-env: &api_env
+  APP_ENV: prod
+  APP_DEBUG: "0"
+  APP_SECRET: ${APP_SECRET:?defina APP_SECRET}
+  DEFAULT_URI: https://${DOMAIN}
+  DATABASE_URL: mysql://futura:${MYSQL_PASSWORD}@mysql:3306/futura?serverVersion=8.4&charset=utf8mb4
+  DATABASE_PDO_DSN: mysql:host=mysql;port=3306;dbname=futura
+  MYSQL_USER: futura
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+  CORS_ALLOW_ORIGIN: ^https://${DOMAIN}$$
+  JWT_PASSPHRASE: ${JWT_PASSPHRASE:?defina JWT_PASSPHRASE}
+  FUTURA_SEED: ${FUTURA_SEED:-1}
+  FUTURA_ADMIN_EMAIL: ${FUTURA_ADMIN_EMAIL:-}
+  FUTURA_ADMIN_PASSWORD: ${FUTURA_ADMIN_PASSWORD:-}
+  ZEUS_SEED_DEMO: "0"
+  TZ: America/Sao_Paulo
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: futura
+      MYSQL_USER: futura
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?defina MYSQL_PASSWORD}
+      TZ: America/Sao_Paulo
+    command: ["--innodb-buffer-pool-size=256M", "--max-connections=60", "--performance-schema=OFF"]
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ufutura", "-p${MYSQL_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: ..
+      dockerfile: api/Dockerfile.prod
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment: *api_env
+    volumes:
+      - jwt_keys:/var/www/html/config/jwt
+      - ../api/data/futura:/var/www/html/data/futura:ro
+
+  worker-recalculo:
+    build:
+      context: ..
+      dockerfile: api/Dockerfile.prod
+    restart: unless-stopped
+    depends_on: [api]
+    environment: *api_env
+    volumes:
+      - jwt_keys:/var/www/html/config/jwt
+      - ../api/data/futura:/var/www/html/data/futura:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - 'while true; do if [ "$$(date +%H%M)" = "0200" ]; then php bin/console app:negociacoes:recalcular --no-interaction || true; sleep 61; fi; sleep 30; done'
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        CADDYFILE: deploy/Caddyfile.interno
+    restart: unless-stopped
+    depends_on: [api]
+    networks:
+      default: {}
+      central:
+        aliases: [futura-web]
+
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_PWD: ${MYSQL_PASSWORD}
+      TZ: America/Sao_Paulo
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["sh", "-c"]
+    command:
+      - 'while true; do if [ "$$(date +%H%M)" = "0300" ]; then f=/backups/futura-$$(date +%Y%m%d-%H%M).sql.gz; mysqldump -h mysql -ufutura --single-transaction --routines futura | gzip > "$$f" && echo "backup $$f"; ls -1t /backups/futura-*.sql.gz | tail -n +15 | xargs -r rm -f; sleep 61; fi; sleep 30; done'
+
+volumes:
+  mysql_data:
+  jwt_keys:
+
+networks:
+  central:
+    external: true
+    name: ${CENTRAL_NETWORK:-mcps_mcps_net}

@@ -1,2 +1,4 @@
 .env.prod
 backups/
+.env.vps
+.admin-senha

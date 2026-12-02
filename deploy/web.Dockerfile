@@ -10,5 +10,7 @@ ENV VITE_API_BASE=""
 RUN npm run build
 
 FROM caddy:2-alpine
+# deploy/Caddyfile = HTTPS próprio (VPS só para o Futura); deploy/Caddyfile.interno = atrás de outro proxy.
+ARG CADDYFILE=deploy/Caddyfile
 COPY --from=build /app/dist /srv
-COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY ${CADDYFILE} /etc/caddy/Caddyfile
